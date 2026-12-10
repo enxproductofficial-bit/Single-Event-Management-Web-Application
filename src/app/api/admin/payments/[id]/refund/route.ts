@@ -41,15 +41,25 @@ export async function POST(
       );
     }
 
-    let gatewayRefundId = `RFND-MANUAL-${Date.now()}`;
-    if (payment.razorpayPaymentId && isRazorpayConfigured()) {
-      const razorpay = getRazorpayClient();
-      const refund = await razorpay.payments.refund(payment.razorpayPaymentId, {
-        amount: Math.round(targetRefund * 100),
-        notes: { reason, initiatedBy: auth.session.email },
-      });
-      gatewayRefundId = refund.id;
+    if (!payment.razorpayPaymentId) {
+      return NextResponse.json(
+        { error: "Cannot refund: payment does not have a verified Razorpay Payment ID." },
+        { status: 400 }
+      );
     }
+    if (!isRazorpayConfigured()) {
+      return NextResponse.json(
+        { error: "Razorpay credentials are not configured on the server." },
+        { status: 503 }
+      );
+    }
+
+    const razorpay = getRazorpayClient();
+    const refund = await razorpay.payments.refund(payment.razorpayPaymentId, {
+      amount: Math.round(targetRefund * 100),
+      notes: { reason, initiatedBy: auth.session.email },
+    });
+    const gatewayRefundId = refund.id;
 
     const totalRefunded = alreadyRefunded + targetRefund;
     const isFullRefund = totalRefunded >= paidAmount;

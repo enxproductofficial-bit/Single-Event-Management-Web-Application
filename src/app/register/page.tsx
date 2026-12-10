@@ -249,6 +249,12 @@ function RegisterFormInner() {
         },
       });
 
+      rzp.on?.("payment.failed", (resp: unknown) => {
+        const errResp = resp as { error?: { description?: string } };
+        setError(errResp?.error?.description || "Payment failed at Razorpay. Please try again.");
+        setPaying(false);
+      });
+
       rzp.open();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to start Razorpay checkout");
