@@ -1,6 +1,12 @@
 import { spawn } from "child_process";
 import path from "path";
 
+try {
+  (process as NodeJS.Process & { loadEnvFile?: () => void }).loadEnvFile?.();
+} catch {
+  // Ignore if .env is absent or env vars are already injected
+}
+
 async function waitForServer(url: string) {
   for (let i = 0; i < 40; i++) {
     try {

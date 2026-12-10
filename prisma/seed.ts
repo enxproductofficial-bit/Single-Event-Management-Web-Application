@@ -1,6 +1,12 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
+try {
+  (process as NodeJS.Process & { loadEnvFile?: () => void }).loadEnvFile?.();
+} catch {
+  // Ignore if .env is absent or env vars are already injected
+}
+
 const prisma = new PrismaClient();
 
 async function main() {
@@ -14,7 +20,12 @@ async function main() {
 
   await prisma.admin.upsert({
     where: { email: adminEmail },
-    update: { name: "Super Admin", isActive: true },
+    update: {
+      name: "Super Admin",
+      passwordHash: adminHash,
+      role: "SUPER_ADMIN",
+      isActive: true,
+    },
     create: {
       name: "Super Admin",
       email: adminEmail,
@@ -23,6 +34,13 @@ async function main() {
       isActive: true,
     },
   });
+
+  if (adminEmail !== "admin@enterprenex.local") {
+    await prisma.admin.updateMany({
+      where: { email: "admin@enterprenex.local" },
+      data: { isActive: false },
+    });
+  }
 
   await prisma.staff.upsert({
     where: { email: staffEmail },
