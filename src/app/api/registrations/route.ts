@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { createRegistrationSchema } from "@/lib/validators";
-import { getClientIp, SESSION_COOKIE_NAME, signSessionToken } from "@/lib/auth";
+import { getClientIp, setSessionCookie, signSessionToken } from "@/lib/auth";
 import { recordAuditLog } from "@/lib/audit";
 import { sendEmailNotification } from "@/lib/notifications";
 
@@ -201,13 +201,7 @@ export async function POST(req: NextRequest) {
       { status: 201 }
     );
 
-    res.cookies.set(SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: 60 * 60 * 12,
-    });
+    setSessionCookie(res, req, token, 60 * 60 * 12);
     return res;
   } catch (err) {
     if (err instanceof Error) {

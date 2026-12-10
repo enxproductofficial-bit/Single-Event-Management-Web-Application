@@ -1,12 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { QrCode, Loader2, AlertCircle, ArrowLeft } from "lucide-react";
 
 export default function StaffLoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -20,12 +18,11 @@ export default function StaffLoginPage() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, role: "EVENT_STAFF" }),
+        body: JSON.stringify({ email: email.trim(), password, role: "EVENT_STAFF" }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Invalid staff credentials");
-      router.push("/staff");
-      router.refresh();
+      window.location.assign("/staff");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
     } finally {

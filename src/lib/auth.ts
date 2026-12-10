@@ -2,7 +2,7 @@ import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { cookies } from "next/headers";
-import type { NextRequest } from "next/server";
+import type { NextRequest, NextResponse } from "next/server";
 
 export type UserRole = "SUPER_ADMIN" | "EVENT_STAFF" | "STUDENT";
 
@@ -117,4 +117,38 @@ export function getClientIp(req: NextRequest): string {
     return forwarded.split(",")[0]?.trim() || "unknown";
   }
   return req.headers.get("x-real-ip") ?? "unknown";
+}
+
+/** Sets Secure cookies on HTTPS requests while allowing plain HTTP on localhost/LAN dev servers. */
+export function isSecureRequest(req: NextRequest): boolean {
+  const forwardedProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  if (forwardedProto) {
+    return forwardedProto === "https";
+  }
+  return req.nextUrl.protocol === "https:";
+}
+
+export function setSessionCookie(
+  res: NextResponse,
+  req: NextRequest,
+  token: string,
+  maxAge = 60 * 60 * 12
+) {
+  res.cookies.set(SESSION_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isSecureRequest(req),
+    path: "/",
+    maxAge,
+  });
+}
+
+export function clearSessionCookie(res: NextResponse, req: NextRequest) {
+  res.cookies.set(SESSION_COOKIE_NAME, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isSecureRequest(req),
+    path: "/",
+    maxAge: 0,
+  });
 }

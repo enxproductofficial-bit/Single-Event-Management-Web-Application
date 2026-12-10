@@ -77,6 +77,7 @@ export function Navbar({
           )}
           <Link
             href="/staff"
+            prefetch={false}
             className="inline-flex items-center gap-1 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-[#0B192C]"
           >
             <QrCode className="h-3.5 w-3.5 text-emerald-600" />
@@ -156,6 +157,7 @@ export function Navbar({
             )}
             <Link
               href="/staff"
+              prefetch={false}
               onClick={() => setOpen(false)}
               className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
             >

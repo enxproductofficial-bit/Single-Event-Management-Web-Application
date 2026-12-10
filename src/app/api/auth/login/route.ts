@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { loginSchema } from "@/lib/validators";
 import {
   getClientIp,
-  SESSION_COOKIE_NAME,
+  setSessionCookie,
   signSessionToken,
   verifyPassword,
 } from "@/lib/auth";
@@ -70,13 +70,7 @@ export async function POST(req: NextRequest) {
         });
 
         const res = NextResponse.json({ user: sessionUser });
-        res.cookies.set(SESSION_COOKIE_NAME, token, {
-          httpOnly: true,
-          sameSite: "lax",
-          secure: process.env.NODE_ENV === "production",
-          path: "/",
-          maxAge: maxAgeSeconds,
-        });
+        setSessionCookie(res, req, token, maxAgeSeconds);
         return res;
       }
     }
@@ -129,13 +123,7 @@ export async function POST(req: NextRequest) {
         });
 
         const res = NextResponse.json({ user: sessionUser });
-        res.cookies.set(SESSION_COOKIE_NAME, token, {
-          httpOnly: true,
-          sameSite: "lax",
-          secure: process.env.NODE_ENV === "production",
-          path: "/",
-          maxAge: maxAgeSeconds,
-        });
+        setSessionCookie(res, req, token, maxAgeSeconds);
         return res;
       }
     }

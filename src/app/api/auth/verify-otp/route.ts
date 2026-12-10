@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyOtpSchema } from "@/lib/validators";
-import { getClientIp, hashOtp, SESSION_COOKIE_NAME, signSessionToken } from "@/lib/auth";
+import { getClientIp, hashOtp, setSessionCookie, signSessionToken } from "@/lib/auth";
 import { recordAuditLog } from "@/lib/audit";
 
 export async function POST(req: NextRequest) {
@@ -94,13 +94,7 @@ export async function POST(req: NextRequest) {
       user: sessionUser,
       registrationId: registration?.id ?? null,
     });
-    res.cookies.set(SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: 60 * 60 * 12,
-    });
+    setSessionCookie(res, req, token, 60 * 60 * 12);
     return res;
   } catch (err) {
     console.error("[api/auth/verify-otp] Error:", err);

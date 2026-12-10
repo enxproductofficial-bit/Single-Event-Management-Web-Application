@@ -258,7 +258,7 @@ function StaffScannerInner() {
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/staff/login");
+    window.location.assign("/staff/login");
   }
 
   return (
