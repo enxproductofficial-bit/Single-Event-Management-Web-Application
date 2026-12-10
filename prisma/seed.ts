@@ -166,19 +166,7 @@ async function main() {
     });
     console.log(`[seed] Created event: ${event.name} (${event.id})`);
   } else {
-    await prisma.event.update({
-      where: { id: existingEvent.id },
-      data: {
-        ...eventPayload,
-        instructions: {
-          upsert: {
-            update: instructionsPayload,
-            create: instructionsPayload,
-          },
-        },
-      },
-    });
-    console.log(`[seed] Updated active event to: ${eventPayload.name}`);
+    console.log(`[seed] Active event already exists (${existingEvent.name}); preserving admin customizations.`);
   }
 
   console.log("[seed] Seed completed successfully.");

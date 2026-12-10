@@ -5,7 +5,12 @@ import { LandingClient, type PublicEventData } from "@/components/LandingClient"
 
 async function DynamicLanding() {
   await connection();
-  const event = await getActiveEventWithCategories();
+  let event: Awaited<ReturnType<typeof getActiveEventWithCategories>> = null;
+  try {
+    event = await getActiveEventWithCategories();
+  } catch (err) {
+    console.error("[HomePage] Failed to load active event:", err);
+  }
 
   const serialized: PublicEventData | null = event
     ? {
