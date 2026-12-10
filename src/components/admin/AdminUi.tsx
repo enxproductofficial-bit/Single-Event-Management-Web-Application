@@ -14,6 +14,7 @@ const STATUS_CLASSES: Record<string, string> = {
   CREATED: "bg-slate-100 text-slate-700 ring-slate-200",
   PENDING: "bg-amber-50 text-amber-700 ring-amber-200",
   PAYMENT_PENDING: "bg-amber-50 text-amber-700 ring-amber-200",
+  UNPAID: "bg-slate-100 text-slate-600 ring-slate-200",
   NOT_CHECKED_IN: "bg-slate-100 text-slate-600 ring-slate-200",
   PARTIALLY_REFUNDED: "bg-amber-50 text-amber-700 ring-amber-200",
   SKIPPED: "bg-amber-50 text-amber-700 ring-amber-200",

@@ -13,6 +13,7 @@ import {
   X,
   Save,
   FileSpreadsheet,
+  RefreshCw,
 } from "lucide-react";
 import { ConfirmDialog, StatusBadge, ToastBanner } from "@/components/admin/AdminUi";
 
@@ -177,6 +178,28 @@ export default function AdminStudentsPage() {
     await loadData();
   }
 
+  async function handleSyncPayment(row: StudentRow) {
+    const res = await fetch("/api/payments/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ registrationId: row.id }),
+    });
+    const d = await res.json();
+    if (!res.ok) {
+      setToast({ type: "err", msg: d.error || "Razorpay sync failed" });
+      return;
+    }
+    if (d.status === "SUCCESSFUL") {
+      setToast({ type: "ok", msg: `Payment verified on Razorpay! Digital Pass ${d.passCode} is active.` });
+    } else if (d.status === "FAILED") {
+      setToast({ type: "err", msg: `Razorpay payment failed: ${d.failureReason}` });
+    } else {
+      setToast({ type: "ok", msg: d.message || `Current status: ${d.status}` });
+    }
+    setSelected(null);
+    await loadData();
+  }
+
   return (
     <div className="space-y-5">
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
@@ -310,7 +333,9 @@ export default function AdminStudentsPage() {
                       <span className="text-slate-400">(₹{row.feeSnapshot})</span>
                     </td>
                     <td className="px-4 py-3">
-                      <StatusBadge status={row.latestPayment?.status ?? row.status} />
+                      <StatusBadge
+                        status={row.latestPayment?.status ?? (row.status === "PAID" ? "SUCCESSFUL" : "UNPAID")}
+                      />
                     </td>
                     <td className="px-4 py-3 font-mono">{row.activePass?.passCode ?? "-"}</td>
                     <td className="px-4 py-3 text-right space-x-1.5">
@@ -506,6 +531,16 @@ export default function AdminStudentsPage() {
                     </>
                   )}
                 </button>
+
+                {selected.latestPayment && (!selected.activePass || selected.status !== "PAID") && (
+                  <button
+                    type="button"
+                    onClick={() => void handleSyncPayment(selected)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" /> Sync Razorpay & Pass
+                  </button>
+                )}
               </div>
 
               {selected.status !== "CANCELLED" && (

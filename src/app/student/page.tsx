@@ -60,6 +60,7 @@ interface StudentRegistrationData {
     internalPaymentId: string;
     amount: number;
     status: string;
+    failureReason?: string | null;
     paidAt: string | null;
   }[];
   activePass: {
@@ -251,10 +252,49 @@ export default function StudentPortalPage() {
           setInfo("Payment verified and digital pass generated!");
           await loadCurrentRegistration();
         },
+        modal: {
+          ondismiss: async () => {
+            await handleSyncPayment(false);
+          },
+        },
+      });
+      rzp.on?.("payment.failed", async (resp: unknown) => {
+        const errResp = resp as { error?: { description?: string } };
+        await handleSyncPayment(false, errResp?.error?.description);
       });
       rzp.open();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Payment error");
+    }
+  }
+
+  async function handleSyncPayment(showNotFoundMsg = true, fallbackError?: string) {
+    if (!registration) return;
+    setError("");
+    try {
+      const res = await fetch("/api/payments/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ registrationId: registration.id }),
+      });
+      const data = await res.json();
+      if (res.ok && data.status === "SUCCESSFUL") {
+        setInfo(`Payment verified and digital pass ${data.passCode} is ready!`);
+        await loadCurrentRegistration();
+        return;
+      }
+      if (res.ok && data.status === "FAILED") {
+        setError(data.failureReason || fallbackError || "Payment failed at Razorpay.");
+        await loadCurrentRegistration();
+        return;
+      }
+      if (fallbackError) {
+        setError(fallbackError);
+      } else if (showNotFoundMsg && data.message) {
+        setInfo(data.message);
+      }
+    } catch {
+      if (fallbackError) setError(fallbackError);
     }
   }
 
@@ -445,14 +485,30 @@ export default function StudentPortalPage() {
                       <p className="text-xs text-slate-600">
                         Complete payment of <strong>₹{registration.feeSnapshot.toLocaleString("en-IN")}</strong> via Razorpay to automatically generate your digital & PDF QR pass.
                       </p>
-                      <button
-                        type="button"
-                        onClick={handlePayNow}
-                        className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow hover:bg-indigo-700"
-                      >
-                        <CreditCard className="h-4 w-4" />
-                        Pay ₹{registration.feeSnapshot.toLocaleString("en-IN")} Now
-                      </button>
+                      {latestPayment?.failureReason && (
+                        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                          Last Razorpay Error: {latestPayment.failureReason}
+                        </div>
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={handlePayNow}
+                          className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow hover:bg-indigo-700"
+                        >
+                          <CreditCard className="h-4 w-4" />
+                          Pay ₹{registration.feeSnapshot.toLocaleString("en-IN")} Now
+                        </button>
+                        {latestPayment && (
+                          <button
+                            type="button"
+                            onClick={() => void handleSyncPayment(true)}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" /> Verify Payment
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ) : (
                     <div className="mt-4 space-y-1 text-xs text-slate-600">

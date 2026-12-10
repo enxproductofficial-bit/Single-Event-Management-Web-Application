@@ -280,15 +280,54 @@ function RegisterFormInner() {
           setPaying(false);
         },
         modal: {
-          ondismiss: () => {
-            setPaying(false);
+          ondismiss: async () => {
+            try {
+              const syncRes = await fetch("/api/payments/sync", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ registrationId: createdReg.id }),
+              });
+              const syncData = await syncRes.json();
+              if (syncRes.ok && syncData.status === "SUCCESSFUL") {
+                const regDetailRes = await fetch(`/api/registrations/${createdReg.id}`);
+                const regDetailData = await regDetailRes.json();
+                if (regDetailRes.ok && regDetailData.registration?.activePass) {
+                  const reg = regDetailData.registration;
+                  setIssuedPassProps({
+                    pass: reg.activePass,
+                    registrationCode: reg.registrationCode,
+                    categoryName: reg.category.name,
+                    event: reg.event,
+                    student: reg.student,
+                  });
+                  setStep(6);
+                }
+              } else if (syncRes.ok && syncData.status === "FAILED" && syncData.failureReason) {
+                setError(syncData.failureReason);
+              }
+            } catch {
+              // ignore sync failure on dismiss
+            } finally {
+              setPaying(false);
+            }
           },
         },
       });
 
-      rzp.on?.("payment.failed", (resp: unknown) => {
+      rzp.on?.("payment.failed", async (resp: unknown) => {
         const errResp = resp as { error?: { description?: string } };
-        setError(errResp?.error?.description || "Payment failed at Razorpay. Please try again.");
+        const fallbackMsg = errResp?.error?.description || "Payment failed at Razorpay. Please try again.";
+        try {
+          const syncRes = await fetch("/api/payments/sync", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ registrationId: createdReg.id }),
+          });
+          const syncData = await syncRes.json();
+          setError(syncData.failureReason || fallbackMsg);
+        } catch {
+          setError(fallbackMsg);
+        }
         setPaying(false);
       });
 

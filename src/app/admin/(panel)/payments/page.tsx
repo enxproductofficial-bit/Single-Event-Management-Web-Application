@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Search, RotateCcw, Download } from "lucide-react";
+import { Search, RotateCcw, Download, RefreshCw } from "lucide-react";
 import { ConfirmDialog, StatusBadge, ToastBanner } from "@/components/admin/AdminUi";
 
 interface PaymentRow {
@@ -13,6 +13,7 @@ interface PaymentRow {
   refundAmount: number;
   method: string | null;
   status: string;
+  failureReason?: string | null;
   webhookVerified: boolean;
   paidAt: string | null;
   createdAt: string;
@@ -89,6 +90,27 @@ export default function AdminPaymentsPage() {
       type: "ok",
       msg: `Refund ${d.refundId} processed (${d.status}). Active pass revoked.`,
     });
+    await loadData();
+  }
+
+  async function handleSyncRazorpay(paymentId: string) {
+    const res = await fetch("/api/payments/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paymentId }),
+    });
+    const d = await res.json();
+    if (!res.ok) {
+      setToast({ type: "err", msg: d.error || "Failed to sync payment with Razorpay" });
+      return;
+    }
+    if (d.status === "SUCCESSFUL") {
+      setToast({ type: "ok", msg: `Payment captured! Digital Pass ${d.passCode} issued.` });
+    } else if (d.status === "FAILED") {
+      setToast({ type: "err", msg: `Razorpay blocked/failed: ${d.failureReason}` });
+    } else {
+      setToast({ type: "ok", msg: d.message || `Payment status: ${d.status}` });
+    }
     await loadData();
   }
 
@@ -206,6 +228,11 @@ export default function AdminPaymentsPage() {
                     </td>
                     <td className="px-4 py-3">
                       <StatusBadge status={p.status} />
+                      {p.failureReason && (
+                        <p className="mt-1 max-w-[220px] text-[10px] leading-snug text-rose-600">
+                          {p.failureReason}
+                        </p>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <span
@@ -220,7 +247,7 @@ export default function AdminPaymentsPage() {
                       {new Date(p.paidAt ?? p.createdAt).toLocaleString("en-IN")}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      {["SUCCESSFUL", "PARTIALLY_REFUNDED"].includes(p.status) && (
+                      {["SUCCESSFUL", "PARTIALLY_REFUNDED"].includes(p.status) ? (
                         <button
                           type="button"
                           onClick={() => setRefundTarget(p)}
@@ -228,7 +255,15 @@ export default function AdminPaymentsPage() {
                         >
                           <RotateCcw className="h-3 w-3" /> Refund
                         </button>
-                      )}
+                      ) : p.razorpayOrderId && ["CREATED", "PENDING", "FAILED"].includes(p.status) ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleSyncRazorpay(p.id)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 font-semibold text-blue-700 hover:bg-blue-100"
+                        >
+                          <RefreshCw className="h-3 w-3" /> Sync Razorpay
+                        </button>
+                      ) : null}
                     </td>
                   </tr>
                 ))

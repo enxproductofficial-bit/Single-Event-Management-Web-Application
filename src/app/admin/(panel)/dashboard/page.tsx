@@ -433,7 +433,9 @@ export default function AdminDashboardOverviewPage() {
                         </td>
                         <td className="px-4 py-3 font-medium">{row.category.name}</td>
                         <td className="px-4 py-3">
-                          <StatusBadge status={row.latestPayment?.status ?? row.status} />
+                          <StatusBadge
+                            status={row.latestPayment?.status ?? (row.status === "PAID" ? "SUCCESSFUL" : "UNPAID")}
+                          />
                         </td>
                         <td className="px-4 py-3 text-slate-500">
                           {new Date(row.createdAt).toLocaleDateString("en-IN")}
