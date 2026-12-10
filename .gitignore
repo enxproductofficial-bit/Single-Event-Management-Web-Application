@@ -32,6 +32,11 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
+
+# local dev database and file storage
+/.pglite-data
+/storage
 
 # vercel
 .vercel

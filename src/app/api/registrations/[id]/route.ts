@@ -1,0 +1,221 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getClientIp, requireRole } from "@/lib/auth";
+import { updateRegistrationSchema } from "@/lib/validators";
+import { recordAuditLog } from "@/lib/audit";
+import { buildVerifyUrl, generateQrCodeDataUrl, issueOrEnsurePassForRegistration } from "@/lib/pass-generator";
+
+async function loadRegistrationPayload(id: string) {
+  const reg = await prisma.registration.findFirst({
+    where: { OR: [{ id }, { registrationCode: id }] },
+    include: {
+      student: true,
+      category: true,
+      event: { include: { instructions: true } },
+      payments: { orderBy: { createdAt: "desc" } },
+      passes: {
+        where: { status: { in: ["ACTIVE", "CANCELLED", "REFUNDED"] } },
+        orderBy: { version: "desc" },
+        include: { qrToken: true },
+        take: 1,
+      },
+    },
+  });
+
+  if (!reg) return null;
+
+  const latestPass = reg.passes[0] ?? null;
+  let qrDataUrl: string | null = null;
+  if (latestPass?.qrToken && latestPass.status === "ACTIVE") {
+    qrDataUrl = await generateQrCodeDataUrl(buildVerifyUrl(latestPass.qrToken.token));
+  }
+
+  return {
+    ...reg,
+    feeSnapshot: Number(reg.feeSnapshot),
+    category: {
+      ...reg.category,
+      feeAmount: Number(reg.category.feeAmount),
+    },
+    payments: reg.payments.map((p) => ({
+      ...p,
+      amount: Number(p.amount),
+      refundAmount: Number(p.refundAmount),
+      rawPayload: undefined,
+    })),
+    activePass: latestPass
+      ? {
+          id: latestPass.id,
+          passCode: latestPass.passCode,
+          status: latestPass.status,
+          entryStatus: latestPass.entryStatus,
+          version: latestPass.version,
+          pdfUrl: latestPass.pdfUrl,
+          generatedAt: latestPass.generatedAt,
+          checkedInAt: latestPass.checkedInAt,
+          checkedInGate: latestPass.checkedInGate,
+          qrDataUrl,
+        }
+      : null,
+  };
+}
+
+export async function GET(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const auth = await requireRole(req, ["SUPER_ADMIN", "STUDENT"]);
+    if ("error" in auth) return auth.error;
+
+    const { id } = await context.params;
+    const payload = await loadRegistrationPayload(id);
+    if (!payload) {
+      return NextResponse.json({ error: "Registration not found" }, { status: 404 });
+    }
+
+    if (auth.session.role === "STUDENT" && payload.studentId !== auth.session.sub) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    return NextResponse.json({ registration: payload });
+  } catch (err) {
+    console.error("[api/registrations/[id] GET] Error:", err);
+    return NextResponse.json({ error: "Failed to load registration" }, { status: 500 });
+  }
+}
+
+export async function PATCH(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const auth = await requireRole(req, ["SUPER_ADMIN", "STUDENT"]);
+    if ("error" in auth) return auth.error;
+
+    const { id } = await context.params;
+    const reg = await prisma.registration.findUnique({
+      where: { id },
+      include: { student: true },
+    });
+
+    if (!reg) {
+      return NextResponse.json({ error: "Registration not found" }, { status: 404 });
+    }
+
+    if (auth.session.role === "STUDENT") {
+      if (reg.studentId !== auth.session.sub) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      if (reg.status === "PAID" && !reg.profileEditUnlocked) {
+        return NextResponse.json(
+          { error: "Profile editing is locked after payment unless authorized by Super Admin." },
+          { status: 403 }
+        );
+      }
+    }
+
+    const body = await req.json();
+    const parsed = updateRegistrationSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Invalid update payload" },
+        { status: 400 }
+      );
+    }
+
+    const input = parsed.data;
+    const isAdmin = auth.session.role === "SUPER_ADMIN";
+
+    await prisma.$transaction(async (tx) => {
+      await tx.student.update({
+        where: { id: reg.studentId },
+        data: {
+          ...(input.fullName !== undefined ? { fullName: input.fullName } : {}),
+          ...(input.mobileNumber !== undefined ? { mobileNumber: input.mobileNumber } : {}),
+          ...(input.photoKey !== undefined ? { photoKey: input.photoKey } : {}),
+          ...(input.photoUrl !== undefined ? { photoUrl: input.photoUrl } : {}),
+          ...(input.gender !== undefined ? { gender: input.gender || null } : {}),
+          ...(input.dateOfBirth !== undefined
+            ? { dateOfBirth: input.dateOfBirth ? new Date(input.dateOfBirth) : null }
+            : {}),
+          ...(input.address !== undefined ? { address: input.address || null } : {}),
+          ...(input.collegeName !== undefined ? { collegeName: input.collegeName } : {}),
+          ...(input.department !== undefined ? { department: input.department } : {}),
+          ...(input.academicYear !== undefined ? { academicYear: input.academicYear } : {}),
+          ...(input.className !== undefined ? { className: input.className } : {}),
+          ...(input.division !== undefined ? { division: input.division || null } : {}),
+          ...(input.rollNumber !== undefined ? { rollNumber: input.rollNumber } : {}),
+          ...(input.studentIdCode !== undefined ? { studentIdCode: input.studentIdCode || null } : {}),
+        },
+      });
+
+      if (isAdmin && input.profileEditUnlocked !== undefined) {
+        await tx.registration.update({
+          where: { id: reg.id },
+          data: { profileEditUnlocked: input.profileEditUnlocked },
+        });
+      }
+
+      // Allow category switch only before payment
+      if (input.categoryId && input.categoryId !== reg.categoryId && reg.status !== "PAID") {
+        const cat = await tx.registrationCategory.findFirst({
+          where: { id: input.categoryId, eventId: reg.eventId, isActive: true },
+        });
+        if (!cat) throw new Error("CATEGORY_INVALID");
+        const used = await tx.registration.count({
+          where: { categoryId: cat.id, status: { notIn: ["CANCELLED", "REFUNDED"] } },
+        });
+        if (used >= cat.capacity) throw new Error("CATEGORY_FULL");
+
+        await tx.registration.update({
+          where: { id: reg.id },
+          data: {
+            categoryId: cat.id,
+            feeSnapshot: cat.feeAmount,
+          },
+        });
+      }
+    });
+
+    await recordAuditLog({
+      actorRole: auth.session.role,
+      actorId: auth.session.sub,
+      actorEmail: auth.session.email,
+      action: "REGISTRATION_PROFILE_UPDATED",
+      entityType: "Registration",
+      entityId: reg.id,
+      details: { updatedFields: Object.keys(input) },
+      ipAddress: getClientIp(req),
+    });
+
+    // SRS rule: Any change to pass-related details on a paid registration must trigger pass regeneration
+    const passDetailsChanged = Boolean(
+      input.fullName ||
+        input.mobileNumber ||
+        input.photoKey ||
+        input.collegeName ||
+        input.department ||
+        input.academicYear ||
+        input.className
+    );
+    if (reg.status === "PAID" && passDetailsChanged) {
+      await issueOrEnsurePassForRegistration({
+        registrationId: reg.id,
+        regenerate: true,
+        actorRole: auth.session.role,
+        actorId: auth.session.sub,
+        actorEmail: auth.session.email,
+      });
+    }
+
+    const updated = await loadRegistrationPayload(reg.id);
+    return NextResponse.json({ registration: updated });
+  } catch (err) {
+    if (err instanceof Error && err.message === "CATEGORY_FULL") {
+      return NextResponse.json({ error: "Target category has reached capacity." }, { status: 409 });
+    }
+    console.error("[api/registrations/[id] PATCH] Error:", err);
+    return NextResponse.json({ error: "Failed to update registration" }, { status: 500 });
+  }
+}

@@ -1,0 +1,384 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+}
+
+enum RegistrationStatus {
+  DRAFT
+  CONFIRMED
+  PAYMENT_PENDING
+  PAID
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentStatus {
+  CREATED
+  PENDING
+  SUCCESSFUL
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum PassStatus {
+  ACTIVE
+  CANCELLED
+  REFUNDED
+  SUPERSEDED
+}
+
+enum EntryStatus {
+  NOT_CHECKED_IN
+  CHECKED_IN
+}
+
+enum ScanResult {
+  ENTRY_ELIGIBLE
+  APPROVED
+  REJECTED
+  DUPLICATE_ENTRY
+  INVALID_QR
+  PAYMENT_PENDING
+  CANCELLED_PASS
+  REFUNDED_PASS
+}
+
+enum NotificationChannel {
+  EMAIL
+  WHATSAPP
+}
+
+enum NotificationStatus {
+  QUEUED
+  SENT
+  FAILED
+  SKIPPED
+}
+
+model Admin {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  role         AdminRole @default(SUPER_ADMIN)
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLoginAt  DateTime? @map("last_login_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@map("admins")
+}
+
+model Staff {
+  id           String     @id @default(cuid())
+  staffCode    String     @unique @map("staff_code")
+  name         String
+  email        String     @unique
+  phone        String?
+  passwordHash String     @map("password_hash")
+  assignedGate String     @default("Gate 1 - Main Entrance") @map("assigned_gate")
+  isActive     Boolean    @default(true) @map("is_active")
+  lastLoginAt  DateTime?  @map("last_login_at")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+  entryLogs    EntryLog[]
+
+  @@map("staff")
+}
+
+model Student {
+  id                String         @id @default(cuid())
+  fullName          String         @map("full_name")
+  email             String         @unique
+  mobileNumber      String         @unique @map("mobile_number")
+  photoKey          String         @map("photo_key")
+  photoUrl          String         @map("photo_url")
+  gender            String?
+  dateOfBirth       DateTime?      @map("date_of_birth")
+  address           String?
+  collegeName       String         @map("college_name")
+  department        String
+  academicYear      String         @map("academic_year")
+  className         String         @map("class_name")
+  division          String?
+  rollNumber        String         @map("roll_number")
+  studentIdCode     String?        @map("student_id_code")
+  consentAccepted   Boolean        @default(true) @map("consent_accepted")
+  consentAcceptedAt DateTime       @default(now()) @map("consent_accepted_at")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+  registrations     Registration[]
+
+  @@index([fullName])
+  @@index([department])
+  @@map("students")
+}
+
+model Event {
+  id                   String                 @id @default(cuid())
+  slug                 String                 @unique
+  name                 String
+  tagline              String?
+  description          String
+  logoUrl              String?                @map("logo_url")
+  bannerUrl            String?                @map("banner_url")
+  eventDate            DateTime               @map("event_date")
+  venue                String
+  registrationUrl      String                 @map("registration_url")
+  registrationDeadline DateTime               @map("registration_deadline")
+  isRegistrationOpen   Boolean                @default(true) @map("is_registration_open")
+  termsAndConditions   String                 @map("terms_and_conditions")
+  organizerName        String                 @default("Event Organizing Committee") @map("organizer_name")
+  organizerEmail       String                 @map("organizer_email")
+  organizerPhone       String                 @map("organizer_phone")
+  emergencyContact     String                 @map("emergency_contact")
+  emailEnabled         Boolean                @default(true) @map("email_enabled")
+  whatsappEnabled      Boolean                @default(false) @map("whatsapp_enabled")
+  retentionDays        Int                    @default(180) @map("retention_days")
+  isActive             Boolean                @default(true) @map("is_active")
+  createdAt            DateTime               @default(now()) @map("created_at")
+  updatedAt            DateTime               @updatedAt @map("updated_at")
+  categories           RegistrationCategory[]
+  registrations        Registration[]
+  instructions         EventInstruction?
+
+  @@map("events")
+}
+
+model RegistrationCategory {
+  id            String         @id @default(cuid())
+  eventId       String         @map("event_id")
+  name          String
+  slug          String
+  description   String
+  feeAmount     Decimal        @map("fee_amount") @db.Decimal(10, 2)
+  capacity      Int
+  opensAt       DateTime?      @map("opens_at")
+  closesAt      DateTime?      @map("closes_at")
+  isActive      Boolean        @default(true) @map("is_active")
+  sortOrder     Int            @default(0) @map("sort_order")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+  event         Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  registrations Registration[]
+
+  @@unique([eventId, slug])
+  @@index([eventId, isActive])
+  @@map("registration_categories")
+}
+
+model Registration {
+  id                  String               @id @default(cuid())
+  registrationCode    String               @unique @map("registration_code")
+  eventId             String               @map("event_id")
+  studentId           String               @map("student_id")
+  categoryId          String               @map("category_id")
+  status              RegistrationStatus   @default(CONFIRMED)
+  feeSnapshot         Decimal              @map("fee_snapshot") @db.Decimal(10, 2)
+  currency            String               @default("INR")
+  termsAccepted       Boolean              @default(true) @map("terms_accepted")
+  profileEditUnlocked Boolean              @default(false) @map("profile_edit_unlocked")
+  confirmedAt         DateTime?            @map("confirmed_at")
+  cancelledAt         DateTime?            @map("cancelled_at")
+  cancellationReason  String?              @map("cancellation_reason")
+  createdAt           DateTime             @default(now()) @map("created_at")
+  updatedAt           DateTime             @updatedAt @map("updated_at")
+  event               Event                @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  student             Student              @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  category            RegistrationCategory @relation(fields: [categoryId], references: [id])
+  payments            Payment[]
+  passes              Pass[]
+  qrTokens            QrToken[]
+  notifications       Notification[]
+
+  @@unique([eventId, studentId])
+  @@index([eventId, status])
+  @@index([categoryId])
+  @@map("registrations")
+}
+
+model Payment {
+  id                String        @id @default(cuid())
+  internalPaymentId String        @unique @map("internal_payment_id")
+  registrationId    String        @map("registration_id")
+  razorpayOrderId   String?       @unique @map("razorpay_order_id")
+  razorpayPaymentId String?       @unique @map("razorpay_payment_id")
+  razorpaySignature String?       @map("razorpay_signature")
+  amount            Decimal       @db.Decimal(10, 2)
+  currency          String        @default("INR")
+  method            String?
+  status            PaymentStatus @default(CREATED)
+  refundAmount      Decimal       @default(0) @map("refund_amount") @db.Decimal(10, 2)
+  refundId          String?       @map("refund_id")
+  webhookVerified   Boolean       @default(false) @map("webhook_verified")
+  webhookEventId    String?       @unique @map("webhook_event_id")
+  failureReason     String?       @map("failure_reason")
+  paidAt            DateTime?     @map("paid_at")
+  refundedAt        DateTime?     @map("refunded_at")
+  rawPayload        Json?         @map("raw_payload")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+  registration      Registration  @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  passes            Pass[]
+
+  @@index([registrationId])
+  @@index([status])
+  @@map("payments")
+}
+
+model Pass {
+  id                 String       @id @default(cuid())
+  passCode           String       @unique @map("pass_code")
+  registrationId     String       @map("registration_id")
+  paymentId          String?      @map("payment_id")
+  status             PassStatus   @default(ACTIVE)
+  entryStatus        EntryStatus  @default(NOT_CHECKED_IN) @map("entry_status")
+  pdfStorageKey      String?      @map("pdf_storage_key")
+  pdfUrl             String?      @map("pdf_url")
+  version            Int          @default(1)
+  generatedAt        DateTime     @default(now()) @map("generated_at")
+  checkedInAt        DateTime?    @map("checked_in_at")
+  checkedInGate      String?      @map("checked_in_gate")
+  checkedInByStaffId String?      @map("checked_in_by_staff_id")
+  cancelledAt        DateTime?    @map("cancelled_at")
+  createdAt          DateTime     @default(now()) @map("created_at")
+  updatedAt          DateTime     @updatedAt @map("updated_at")
+  registration       Registration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  payment            Payment?     @relation(fields: [paymentId], references: [id])
+  qrToken            QrToken?
+  entryLogs          EntryLog[]
+
+  @@index([registrationId, status])
+  @@index([entryStatus])
+  @@map("passes")
+}
+
+model QrToken {
+  id             String       @id @default(cuid())
+  token          String       @unique
+  tokenHash      String       @unique @map("token_hash")
+  registrationId String       @map("registration_id")
+  passId         String       @unique @map("pass_id")
+  isActive       Boolean      @default(true) @map("is_active")
+  expiresAt      DateTime?    @map("expires_at")
+  revokedAt      DateTime?    @map("revoked_at")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  registration   Registration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  pass           Pass         @relation(fields: [passId], references: [id], onDelete: Cascade)
+
+  @@index([registrationId, isActive])
+  @@map("qr_tokens")
+}
+
+model EntryLog {
+  id           String     @id @default(cuid())
+  passId       String?    @map("pass_id")
+  staffId      String     @map("staff_id")
+  gateId       String     @map("gate_id")
+  scanResult   ScanResult @map("scan_result")
+  actionTaken  String     @map("action_taken")
+  scannedToken String?    @map("scanned_token")
+  notes        String?
+  scannedAt    DateTime   @default(now()) @map("scanned_at")
+  pass         Pass?      @relation(fields: [passId], references: [id], onDelete: SetNull)
+  staff        Staff      @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([passId])
+  @@index([staffId])
+  @@index([gateId])
+  @@index([scannedAt])
+  @@map("entry_logs")
+}
+
+model EventInstruction {
+  id                    String   @id @default(cuid())
+  eventId               String   @unique @map("event_id")
+  reportingTime         String   @map("reporting_time")
+  entryTiming           String   @map("entry_timing")
+  studentIdRequirement  String   @map("student_id_requirement")
+  nonTransferablePolicy String   @map("non_transferable_policy")
+  oneTimeEntryPolicy    String   @map("one_time_entry_policy")
+  prohibitedItems       String   @map("prohibited_items")
+  dressCode             String   @map("dress_code")
+  emergencyContact      String   @map("emergency_contact")
+  organizerContact      String   @map("organizer_contact")
+  generalGuidelines     String   @map("general_guidelines")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+  event                 Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@map("event_instructions")
+}
+
+model Notification {
+  id               String              @id @default(cuid())
+  registrationId   String?             @map("registration_id")
+  recipientEmail   String?             @map("recipient_email")
+  recipientPhone   String?             @map("recipient_phone")
+  channel          NotificationChannel
+  eventType        String              @map("event_type")
+  subject          String?
+  messagePreview   String              @map("message_preview")
+  status           NotificationStatus  @default(QUEUED)
+  providerResponse String?             @map("provider_response")
+  errorMessage     String?             @map("error_message")
+  sentAt           DateTime?           @map("sent_at")
+  createdAt        DateTime            @default(now()) @map("created_at")
+  registration     Registration?       @relation(fields: [registrationId], references: [id], onDelete: SetNull)
+
+  @@index([registrationId])
+  @@index([channel, status])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorRole  String   @map("actor_role")
+  actorId    String?  @map("actor_id")
+  actorEmail String?  @map("actor_email")
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id")
+  details    Json?
+  ipAddress  String?  @map("ip_address")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([entityType, entityId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model OtpVerification {
+  id         String    @id @default(cuid())
+  identifier String
+  otpHash    String    @map("otp_hash")
+  attempts   Int       @default(0)
+  expiresAt  DateTime  @map("expires_at")
+  consumedAt DateTime? @map("consumed_at")
+  ipAddress  String?   @map("ip_address")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@index([identifier, createdAt])
+  @@map("otp_verifications")
+}
+
+model WebhookEvent {
+  id             String   @id @default(cuid())
+  provider       String
+  eventId        String   @unique @map("event_id")
+  eventType      String   @map("event_type")
+  signatureValid Boolean  @map("signature_valid")
+  payload        Json
+  processedAt    DateTime @default(now()) @map("processed_at")
+
+  @@map("webhook_events")
+}

@@ -1,0 +1,375 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { Save, Download, ArrowRight } from "lucide-react";
+import { ToastBanner } from "@/components/admin/AdminUi";
+
+interface EventSettingsForm {
+  id: string;
+  name: string;
+  tagline: string;
+  description: string;
+  logoUrl: string;
+  bannerUrl: string;
+  eventDate: string;
+  venue: string;
+  registrationUrl: string;
+  registrationDeadline: string;
+  isRegistrationOpen: boolean;
+  termsAndConditions: string;
+  organizerName: string;
+  organizerEmail: string;
+  organizerPhone: string;
+  emergencyContact: string;
+  emailEnabled: boolean;
+  whatsappEnabled: boolean;
+  retentionDays: number;
+  razorpayConfigured?: boolean;
+  registrationQrDataUrl?: string;
+  instructions: {
+    reportingTime: string;
+    entryTiming: string;
+    studentIdRequirement: string;
+    nonTransferablePolicy: string;
+    oneTimeEntryPolicy: string;
+    prohibitedItems: string;
+    dressCode: string;
+    emergencyContact: string;
+    organizerContact: string;
+    generalGuidelines: string;
+  };
+}
+
+export default function AdminSettingsPage() {
+  const [form, setForm] = useState<EventSettingsForm | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/events/settings")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d?.event) return;
+        const ev = d.event;
+        setForm({
+          ...ev,
+          tagline: ev.tagline || "",
+          logoUrl: ev.logoUrl || "",
+          bannerUrl: ev.bannerUrl || "",
+          eventDate: ev.eventDate?.slice(0, 16) || "",
+          registrationDeadline: ev.registrationDeadline?.slice(0, 16) || "",
+          instructions: ev.instructions || {
+            reportingTime: "",
+            entryTiming: "",
+            studentIdRequirement: "",
+            nonTransferablePolicy: "",
+            oneTimeEntryPolicy: "",
+            prohibitedItems: "",
+            dressCode: "",
+            emergencyContact: "",
+            organizerContact: "",
+            generalGuidelines: "",
+          },
+        });
+      });
+  }, []);
+
+  async function handleUploadAsset(file: File, field: "logoUrl" | "bannerUrl") {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("folder", "events");
+    const res = await fetch("/api/uploads/photo", { method: "POST", body: fd });
+    const d = await res.json();
+    if (!res.ok) {
+      setToast({ type: "err", msg: d.error || "Upload failed" });
+      return;
+    }
+    setForm((prev) => (prev ? { ...prev, [field]: d.url } : prev));
+    setToast({ type: "ok", msg: "Image uploaded. Save Settings to persist." });
+  }
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form) return;
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/event", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...form,
+          eventDate: new Date(form.eventDate).toISOString(),
+          registrationDeadline: new Date(form.registrationDeadline).toISOString(),
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        setToast({ type: "err", msg: d.error || "Failed to save settings" });
+        return;
+      }
+      setToast({ type: "ok", msg: "Event settings and pass instructions updated." });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!form) {
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-xs text-slate-500">
+        Loading event settings...
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSave} className="space-y-6">
+      <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        <div>
+          <h2 className="text-base font-bold text-[#0B192C]">Event & Portal Configuration</h2>
+          <p className="text-xs text-slate-500">
+            Razorpay Status:{" "}
+            <strong className={form.razorpayConfigured ? "text-emerald-700" : "text-amber-700"}>
+              {form.razorpayConfigured ? "Configured" : "Keys missing in .env"}
+            </strong>
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/admin/categories"
+            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Category Settings <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+          >
+            <Save className="h-3.5 w-3.5" /> {saving ? "Saving..." : "Save Event Settings"}
+          </button>
+        </div>
+      </div>
+
+      {/* Core Event Details */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-8">
+          <h3 className="text-sm font-bold text-[#0B192C]">General Event Details</h3>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="text-xs font-semibold text-slate-700">Event Name</label>
+              <input
+                required
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-700">Tagline</label>
+              <input
+                value={form.tagline}
+                onChange={(e) => setForm({ ...form, tagline: e.target.value })}
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-700">Event Date & Time</label>
+              <input
+                type="datetime-local"
+                required
+                value={form.eventDate}
+                onChange={(e) => setForm({ ...form, eventDate: e.target.value })}
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-700">Registration Deadline</label>
+              <input
+                type="datetime-local"
+                required
+                value={form.registrationDeadline}
+                onChange={(e) => setForm({ ...form, registrationDeadline: e.target.value })}
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-700">Venue</label>
+              <input
+                required
+                value={form.venue}
+                onChange={(e) => setForm({ ...form, venue: e.target.value })}
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-700">Configurable Registration URL</label>
+              <input
+                required
+                value={form.registrationUrl}
+                onChange={(e) => setForm({ ...form, registrationUrl: e.target.value })}
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-700">Event Logo Upload</label>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => e.target.files?.[0] && void handleUploadAsset(e.target.files[0], "logoUrl")}
+                className="mt-1 w-full text-xs"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-700">Event Banner Upload</label>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => e.target.files?.[0] && void handleUploadAsset(e.target.files[0], "bannerUrl")}
+                className="mt-1 w-full text-xs"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="text-xs font-semibold text-slate-700">Description</label>
+              <textarea
+                rows={3}
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="text-xs font-semibold text-slate-700">Terms & Conditions</label>
+              <textarea
+                rows={3}
+                value={form.termsAndConditions}
+                onChange={(e) => setForm({ ...form, termsAndConditions: e.target.value })}
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-6 border-t border-slate-100 pt-4 text-xs font-semibold text-slate-700">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={form.isRegistrationOpen}
+                onChange={(e) => setForm({ ...form, isRegistrationOpen: e.target.checked })}
+              />
+              Registration Open
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={form.emailEnabled}
+                onChange={(e) => setForm({ ...form, emailEnabled: e.target.checked })}
+              />
+              Email Notifications Enabled
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={form.whatsappEnabled}
+                onChange={(e) => setForm({ ...form, whatsappEnabled: e.target.checked })}
+              />
+              Optional WhatsApp Business API Enabled
+            </label>
+          </div>
+        </div>
+
+        {/* Shareable Registration QR & Contacts */}
+        <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-4">
+          <h3 className="text-sm font-bold text-[#0B192C]">Contacts & Registration QR</h3>
+          {form.registrationQrDataUrl && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={form.registrationQrDataUrl}
+                alt="Registration QR"
+                className="mx-auto h-36 w-36 rounded-lg bg-white p-1.5"
+              />
+              <a
+                href={form.registrationQrDataUrl}
+                download="event-registration-qr.png"
+                className="mt-3 inline-flex items-center gap-1 rounded-lg bg-[#0B192C] px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                <Download className="h-3.5 w-3.5" /> Download QR
+              </a>
+            </div>
+          )}
+
+          <div>
+            <label className="text-xs font-semibold text-slate-700">Organizer Name</label>
+            <input
+              value={form.organizerName}
+              onChange={(e) => setForm({ ...form, organizerName: e.target.value })}
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-slate-700">Organizer Email</label>
+            <input
+              value={form.organizerEmail}
+              onChange={(e) => setForm({ ...form, organizerEmail: e.target.value })}
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-slate-700">Organizer Phone</label>
+            <input
+              value={form.organizerPhone}
+              onChange={(e) => setForm({ ...form, organizerPhone: e.target.value })}
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-slate-700">Emergency Contact</label>
+            <input
+              value={form.emergencyContact}
+              onChange={(e) => setForm({ ...form, emergencyContact: e.target.value })}
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Back-of-Pass Event Instructions */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+        <h3 className="mb-4 text-sm font-bold text-[#0B192C]">
+          Back-of-Pass Entry Timings & Event Instructions
+        </h3>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {[
+            ["reportingTime", "Reporting Time"],
+            ["entryTiming", "Entry Closing / Entry Timing"],
+            ["studentIdRequirement", "Student ID Requirement"],
+            ["dressCode", "Dress Code"],
+            ["prohibitedItems", "Prohibited Items"],
+            ["nonTransferablePolicy", "Non-Transferable Policy"],
+            ["oneTimeEntryPolicy", "One-Time Entry Policy"],
+            ["emergencyContact", "Pass Emergency Contact"],
+            ["organizerContact", "Pass Organizer Contact"],
+            ["generalGuidelines", "General Guidelines"],
+          ].map(([key, label]) => (
+            <div key={key}>
+              <label className="text-xs font-semibold text-slate-700">{label}</label>
+              <input
+                value={form.instructions[key as keyof EventSettingsForm["instructions"]] || ""}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    instructions: { ...form.instructions, [key]: e.target.value },
+                  })
+                }
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+    </form>
+  );
+}
