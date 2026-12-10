@@ -284,13 +284,13 @@ export function LandingClient({ event }: { event: PublicEventData | null }) {
                 {/* Live Summary Metrics */}
                 <div className="mt-4 grid grid-cols-2 gap-3">
                   <div className="rounded-xl border border-white/10 bg-white/5 p-3">
-                    <p className="text-[11px] uppercase tracking-wider text-slate-400">Available Seats</p>
-                    <p className="mt-1 text-xl font-bold text-white">
-                      {activeCategories.reduce((sum, c) => sum + c.availableSlots, 0)}
+                    <p className="text-[11px] uppercase tracking-wider text-slate-400">Portal Status</p>
+                    <p className="mt-1 text-xl font-bold text-emerald-300">
+                      {registrationActive ? "Open" : "Closed"}
                     </p>
                   </div>
                   <div className="rounded-xl border border-white/10 bg-white/5 p-3">
-                    <p className="text-[11px] uppercase tracking-wider text-slate-400">Active Categories</p>
+                    <p className="text-[11px] uppercase tracking-wider text-slate-400">Pass Categories</p>
                     <p className="mt-1 text-xl font-bold text-white">{activeCategories.length} Tiers</p>
                   </div>
                 </div>
@@ -304,7 +304,13 @@ export function LandingClient({ event }: { event: PublicEventData | null }) {
                     >
                       <span className="font-semibold text-slate-100">{c.name}</span>
                       <div className="flex items-center gap-3">
-                        <span className="text-[11px] text-emerald-300">{c.availableSlots} left</span>
+                        <span
+                          className={`text-[11px] font-semibold ${
+                            c.isAvailable ? "text-emerald-300" : "text-rose-300"
+                          }`}
+                        >
+                          {c.isAvailable ? "Open" : "Closed"}
+                        </span>
                         <span className="font-bold text-amber-300">
                           ₹{c.feeAmount.toLocaleString("en-IN")}
                         </span>
@@ -378,7 +384,7 @@ export function LandingClient({ event }: { event: PublicEventData | null }) {
                   year: "numeric",
                 })}
               </p>
-              <p className="mt-0.5 text-xs text-slate-500">Limited seats per pass category</p>
+              <p className="mt-0.5 text-xs text-slate-500">Online registration closes on deadline</p>
             </div>
           </div>
         </div>
@@ -395,7 +401,7 @@ export function LandingClient({ event }: { event: PublicEventData | null }) {
               Choose Your Registration Category
             </h2>
             <p className="mt-2 text-sm text-slate-600">
-              Live seat availability synced directly with the event database. Receive your digital QR &amp; printable PDF pass immediately upon payment.
+              Year- and role-locked pass tiers. Receive your digital QR &amp; printable PDF pass immediately upon payment.
             </p>
           </div>
 
@@ -405,7 +411,6 @@ export function LandingClient({ event }: { event: PublicEventData | null }) {
             }`}
           >
             {activeCategories.map((cat, idx) => {
-              const pct = Math.min(100, Math.round((cat.registeredCount / Math.max(1, cat.capacity)) * 100));
               const featured = cat.name.toLowerCase().includes("vip") || idx === 1;
               return (
                 <div
@@ -427,10 +432,10 @@ export function LandingClient({ event }: { event: PublicEventData | null }) {
                       </span>
                       <span
                         className={`text-xs font-bold ${
-                          cat.availableSlots > 0 ? "text-emerald-600" : "text-rose-600"
+                          cat.isAvailable ? "text-emerald-600" : "text-rose-600"
                         }`}
                       >
-                        {cat.availableSlots > 0 ? `${cat.availableSlots} seats left` : "Sold Out"}
+                        {cat.isAvailable ? "Registration Open" : "Unavailable"}
                       </span>
                     </div>
 
@@ -441,21 +446,6 @@ export function LandingClient({ event }: { event: PublicEventData | null }) {
                   </div>
 
                   <div className="mt-6 border-t border-slate-100 pt-4">
-                    <div className="mb-1.5 flex items-center justify-between text-xs text-slate-500">
-                      <span>Available Seats</span>
-                      <span className="font-semibold text-slate-700">
-                        {cat.availableSlots} / {cat.capacity}
-                      </span>
-                    </div>
-                    <div className="mb-4 h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                      <div
-                        className={`h-full rounded-full ${
-                          featured ? "bg-purple-600" : "bg-blue-600"
-                        }`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-
                     {cat.isAvailable ? (
                       <Link
                         href={`/register?category=${cat.id}`}

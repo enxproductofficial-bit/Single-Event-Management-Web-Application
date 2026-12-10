@@ -639,7 +639,7 @@ function RegisterFormInner() {
                           ) : (
                             <p className="mt-2 text-xs font-semibold text-emerald-700">
                               {cat.isAvailable
-                                ? `${cat.availableSlots} slots available • Unlocked for ${form.academicYear}`
+                                ? `Unlocked for ${form.academicYear} • Available`
                                 : "Full / Unavailable"}
                             </p>
                           )}
