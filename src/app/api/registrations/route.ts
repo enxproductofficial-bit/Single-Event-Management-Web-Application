@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { prisma, TX_OPTIONS } from "@/lib/prisma";
 import { createRegistrationSchema } from "@/lib/validators";
 import { getClientIp, setSessionCookie, signSessionToken } from "@/lib/auth";
 import { recordAuditLog } from "@/lib/audit";
@@ -33,25 +33,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const created = await prisma.$transaction(async (tx) => {
-      const category = await tx.registrationCategory.findFirst({
+    // Run all read validations in parallel outside the interactive transaction
+    // so the transaction only executes the two atomic write statements.
+    const [category, existingStudent, occupiedCount, totalCount] = await Promise.all([
+      prisma.registrationCategory.findFirst({
         where: { id: input.categoryId, eventId: event.id, isActive: true },
-      });
-
-      if (!category) {
-        throw new Error("CATEGORY_NOT_FOUND");
-      }
-
-      if (!isCategoryAllowedForAcademicYear(category.slug, input.academicYear)) {
-        throw new Error("CATEGORY_YEAR_MISMATCH");
-      }
-
-      if ((category.opensAt && category.opensAt > now) || (category.closesAt && category.closesAt < now)) {
-        throw new Error("CATEGORY_CLOSED");
-      }
-
-      // Check existing student with email or mobile
-      const existingStudent = await tx.student.findFirst({
+      }),
+      prisma.student.findFirst({
         where: {
           OR: [{ email: input.email }, { mobileNumber: input.mobileNumber }],
         },
@@ -60,77 +48,73 @@ export async function POST(req: NextRequest) {
             where: { eventId: event.id },
           },
         },
-      });
-
-      if (existingStudent && existingStudent.registrations.length > 0) {
-        const existingReg = existingStudent.registrations[0];
-        if (existingReg.status !== "CANCELLED") {
-          throw new Error("DUPLICATE_REGISTRATION");
-        }
-      }
-
-      // Enforce category capacity
-      const occupiedCount = await tx.registration.count({
+      }),
+      prisma.registration.count({
         where: {
-          categoryId: category.id,
+          categoryId: input.categoryId,
           status: { notIn: ["CANCELLED", "REFUNDED"] },
         },
-      });
+      }),
+      prisma.registration.count({ where: { eventId: event.id } }),
+    ]);
 
-      if (occupiedCount >= category.capacity) {
-        throw new Error("CATEGORY_FULL");
+    if (!category) {
+      throw new Error("CATEGORY_NOT_FOUND");
+    }
+
+    if (!isCategoryAllowedForAcademicYear(category.slug, input.academicYear)) {
+      throw new Error("CATEGORY_YEAR_MISMATCH");
+    }
+
+    if ((category.opensAt && category.opensAt > now) || (category.closesAt && category.closesAt < now)) {
+      throw new Error("CATEGORY_CLOSED");
+    }
+
+    if (existingStudent && existingStudent.registrations.length > 0) {
+      const existingReg = existingStudent.registrations[0];
+      if (existingReg.status !== "CANCELLED") {
+        throw new Error("DUPLICATE_REGISTRATION");
       }
+    }
 
+    if (occupiedCount >= category.capacity) {
+      throw new Error("CATEGORY_FULL");
+    }
+
+    const studentPayload = {
+      fullName: input.fullName,
+      email: input.email,
+      mobileNumber: input.mobileNumber,
+      photoKey: input.photoKey,
+      photoUrl: input.photoUrl,
+      gender: input.gender || null,
+      dateOfBirth: input.dateOfBirth ? new Date(input.dateOfBirth) : null,
+      address: input.address || null,
+      collegeName: input.collegeName,
+      department: input.department,
+      academicYear: input.academicYear,
+      className: input.className,
+      division: input.division || null,
+      rollNumber: input.rollNumber,
+      studentIdCode: input.studentIdCode || null,
+      consentAccepted: true,
+      consentAcceptedAt: now,
+    };
+
+    const yearSuffix = String(event.eventDate.getUTCFullYear()).slice(-2);
+    const registrationCode = `FR${yearSuffix}-${String(totalCount + 1).padStart(6, "0")}`;
+
+    const created = await prisma.$transaction(async (tx) => {
       const student = existingStudent
         ? await tx.student.update({
             where: { id: existingStudent.id },
-            data: {
-              fullName: input.fullName,
-              email: input.email,
-              mobileNumber: input.mobileNumber,
-              photoKey: input.photoKey,
-              photoUrl: input.photoUrl,
-              gender: input.gender || null,
-              dateOfBirth: input.dateOfBirth ? new Date(input.dateOfBirth) : null,
-              address: input.address || null,
-              collegeName: input.collegeName,
-              department: input.department,
-              academicYear: input.academicYear,
-              className: input.className,
-              division: input.division || null,
-              rollNumber: input.rollNumber,
-              studentIdCode: input.studentIdCode || null,
-              consentAccepted: true,
-              consentAcceptedAt: now,
-            },
+            data: studentPayload,
           })
         : await tx.student.create({
-            data: {
-              fullName: input.fullName,
-              email: input.email,
-              mobileNumber: input.mobileNumber,
-              photoKey: input.photoKey,
-              photoUrl: input.photoUrl,
-              gender: input.gender || null,
-              dateOfBirth: input.dateOfBirth ? new Date(input.dateOfBirth) : null,
-              address: input.address || null,
-              collegeName: input.collegeName,
-              department: input.department,
-              academicYear: input.academicYear,
-              className: input.className,
-              division: input.division || null,
-              rollNumber: input.rollNumber,
-              studentIdCode: input.studentIdCode || null,
-              consentAccepted: true,
-              consentAcceptedAt: now,
-            },
+            data: studentPayload,
           });
 
-      const totalCount = await tx.registration.count({ where: { eventId: event.id } });
-      const yearSuffix = String(event.eventDate.getUTCFullYear()).slice(-2);
-      const registrationCode = `FR${yearSuffix}-${String(totalCount + 1).padStart(6, "0")}`;
-
-      const registration = await tx.registration.create({
+      return tx.registration.create({
         data: {
           registrationCode,
           eventId: event.id,
@@ -148,9 +132,7 @@ export async function POST(req: NextRequest) {
           event: true,
         },
       });
-
-      return registration;
-    });
+    }, TX_OPTIONS);
 
     await recordAuditLog({
       actorRole: "STUDENT",

@@ -3,7 +3,7 @@ import fs from "fs/promises";
 import path from "path";
 import QRCode from "qrcode";
 import PDFDocument from "pdfkit";
-import { prisma } from "@/lib/prisma";
+import { prisma, TX_OPTIONS } from "@/lib/prisma";
 import { readObject, uploadObject } from "@/lib/storage";
 import { recordAuditLog } from "@/lib/audit";
 import { sendEmailNotification, sendWhatsAppNotification } from "@/lib/notifications";
@@ -429,7 +429,7 @@ export async function issueOrEnsurePassForRegistration(params: {
     });
 
     return newPass;
-  });
+  }, TX_OPTIONS);
 
   await recordAuditLog({
     actorRole: params.actorRole ?? "SYSTEM",

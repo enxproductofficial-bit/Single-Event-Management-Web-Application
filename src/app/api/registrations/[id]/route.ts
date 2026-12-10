@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { prisma, TX_OPTIONS } from "@/lib/prisma";
 import { getClientIp, requireRole } from "@/lib/auth";
 import { updateRegistrationSchema } from "@/lib/validators";
 import { recordAuditLog } from "@/lib/audit";
@@ -186,7 +186,7 @@ export async function PATCH(
           });
         }
       }
-    });
+    }, TX_OPTIONS);
 
     await recordAuditLog({
       actorRole: auth.session.role,

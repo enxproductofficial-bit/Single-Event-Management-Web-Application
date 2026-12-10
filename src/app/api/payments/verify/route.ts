@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { prisma, TX_OPTIONS } from "@/lib/prisma";
 import { verifyPaymentSchema } from "@/lib/validators";
 import { getClientIp, requireRole } from "@/lib/auth";
 import { isRazorpayConfigured, verifyRazorpayPaymentSignature } from "@/lib/razorpay";
@@ -102,7 +102,7 @@ export async function POST(req: NextRequest) {
         data: { status: "PAID" },
       });
       return p;
-    });
+    }, TX_OPTIONS);
 
     await recordAuditLog({
       actorRole: auth.session.role,

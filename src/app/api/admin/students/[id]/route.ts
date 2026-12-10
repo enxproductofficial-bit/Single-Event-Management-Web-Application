@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { prisma, TX_OPTIONS } from "@/lib/prisma";
 import { getClientIp, requireRole } from "@/lib/auth";
 import { recordAuditLog } from "@/lib/audit";
 
@@ -36,7 +36,7 @@ export async function POST(
           where: { registrationId: reg.id, isActive: true },
           data: { isActive: false, revokedAt: new Date() },
         });
-      });
+      }, TX_OPTIONS);
 
       await recordAuditLog({
         actorRole: "SUPER_ADMIN",

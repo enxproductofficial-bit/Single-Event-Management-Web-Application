@@ -1,5 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "node scripts/vercel-build.mjs",
-  "regions": ["bom1"]
+  "buildCommand": "node scripts/vercel-build.mjs"
 }

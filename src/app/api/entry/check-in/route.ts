@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { prisma, TX_OPTIONS } from "@/lib/prisma";
 import { entryCheckInSchema } from "@/lib/validators";
 import { getClientIp, requireRole } from "@/lib/auth";
 import { recordAuditLog } from "@/lib/audit";
@@ -109,7 +109,7 @@ export async function POST(req: NextRequest) {
       });
 
       return { ok: true as const, checkedInAt: now };
-    });
+    }, TX_OPTIONS);
 
     if (!result.ok) {
       return NextResponse.json(

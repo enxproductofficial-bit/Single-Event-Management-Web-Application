@@ -84,8 +84,8 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    const payment = await prisma.$transaction(async (tx) => {
-      const created = await tx.payment.create({
+    const [payment] = await prisma.$transaction([
+      prisma.payment.create({
         data: {
           internalPaymentId,
           registrationId: reg.id,
@@ -94,13 +94,12 @@ export async function POST(req: NextRequest) {
           currency: reg.currency,
           status: "CREATED",
         },
-      });
-      await tx.registration.update({
+      }),
+      prisma.registration.update({
         where: { id: reg.id },
         data: { status: "PAYMENT_PENDING" },
-      });
-      return created;
-    });
+      }),
+    ]);
 
     await recordAuditLog({
       actorRole: auth.session.role,

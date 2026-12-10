@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
+import { prisma, TX_OPTIONS } from "@/lib/prisma";
 import { verifyRazorpayWebhookSignature } from "@/lib/razorpay";
 import { recordAuditLog } from "@/lib/audit";
 import { issueOrEnsurePassForRegistration } from "@/lib/pass-generator";
@@ -109,7 +109,7 @@ export async function POST(req: NextRequest) {
               where: { id: payment.registrationId },
               data: { status: "PAID" },
             });
-          });
+          }, TX_OPTIONS);
         } else if (!payment.webhookVerified) {
           await prisma.payment.update({
             where: { id: payment.id },
@@ -204,7 +204,7 @@ export async function POST(req: NextRequest) {
               data: { isActive: false, revokedAt: new Date() },
             });
           }
-        });
+        }, TX_OPTIONS);
 
         await recordAuditLog({
           actorRole: "RAZORPAY_WEBHOOK",

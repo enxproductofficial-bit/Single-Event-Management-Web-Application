@@ -4,19 +4,24 @@ const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
 };
 
+export const TX_OPTIONS = {
+  maxWait: 15000,
+  timeout: 30000,
+} as const;
+
 function resolveDatabaseUrl(): string | undefined {
-  // Prefer direct DATABASE_URL (supports Prisma interactive $transaction cleanly);
-  // clamp connection_limit on serverless to stay within provider limits.
-  const raw = process.env.DATABASE_URL || process.env.DATABASE_URL_POOLED;
+  // Prefer pooled connection string for serverless concurrency; append pgbouncer=true
+  // when using pgBouncer/pooled hosts so prepared statements do not collide.
+  const raw = process.env.DATABASE_URL_POOLED || process.env.DATABASE_URL;
   if (!raw) return undefined;
   try {
     const parsed = new URL(raw);
     const host = parsed.hostname.toLowerCase();
-    if ((host.includes("pool") || host.includes("127.0.0.1")) && !parsed.searchParams.has("pgbouncer")) {
+    if (
+      (host.includes("pool") || host.includes("127.0.0.1")) &&
+      !parsed.searchParams.has("pgbouncer")
+    ) {
       parsed.searchParams.set("pgbouncer", "true");
-    }
-    if (process.env.VERCEL && !parsed.searchParams.has("connection_limit")) {
-      parsed.searchParams.set("connection_limit", "3");
     }
     return parsed.toString();
   } catch {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/prisma";
+import { prisma, TX_OPTIONS } from "@/lib/prisma";
 import { getClientIp, requireRole } from "@/lib/auth";
 import { recordAuditLog } from "@/lib/audit";
 
@@ -108,7 +108,7 @@ export async function PATCH(req: NextRequest) {
           },
         });
       }
-    });
+    }, TX_OPTIONS);
 
     await recordAuditLog({
       actorRole: "SUPER_ADMIN",
