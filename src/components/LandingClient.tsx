@@ -6,7 +6,6 @@ import {
   Calendar,
   MapPin,
   Clock,
-  Sparkles,
   ArrowRight,
   PhoneCall,
   Mail,
@@ -186,73 +185,71 @@ export function LandingClient({ event }: { event: PublicEventData | null }) {
         onOpenInstructions={() => setShowInstructions(true)}
       />
 
-      {/* 1. HERO SECTION */}
-      <section className="relative overflow-hidden bg-[#0B192C] text-white">
-        {/* Atmospheric college fest stage backdrop inspired by reference */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={event.bannerUrl || "/images/fest-stage-bg.jpg"}
-          alt="College Festival Stage Atmosphere"
-          className="absolute inset-0 h-full w-full object-cover opacity-25 mix-blend-luminosity"
+      {/* 1. HERO SECTION — PROFESSIONAL EVENT PORTAL */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#0B192C] via-[#102542] to-[#162F56] text-white">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-20"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle at 20% 20%, rgba(59,130,246,0.35), transparent 45%), radial-gradient(circle at 80% 80%, rgba(99,102,241,0.3), transparent 45%)",
+          }}
         />
-        <div className="absolute inset-0 bg-gradient-to-br from-[#0B192C]/95 via-indigo-950/90 to-purple-950/85" />
 
-        <div className="relative mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
-          <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
+        <div className="relative mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+          <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
             {/* Left Content */}
-            <div className="lg:col-span-6">
-              <div className="inline-flex items-center gap-2 rounded-full border border-purple-400/40 bg-purple-500/20 px-4 py-1.5 text-xs font-bold tracking-wide text-purple-100 backdrop-blur-sm">
-                <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+            <div className="lg:col-span-7">
+              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3.5 py-1 text-xs font-bold tracking-wide text-emerald-200">
+                <span className="h-2 w-2 rounded-full bg-emerald-400" />
                 {registrationActive ? "ONLINE REGISTRATION OPEN" : "REGISTRATION CLOSED"}
               </div>
 
-              <h1 className="mt-5 text-4xl font-black tracking-tight text-white sm:text-5xl lg:text-6xl leading-[1.08]">
-                <span className="block bg-gradient-to-r from-white via-blue-100 to-purple-200 bg-clip-text text-transparent">
-                  ANTYODAYA 2026
-                </span>
-                <span className="mt-1 block text-2xl font-extrabold tracking-wide text-amber-300 sm:text-3xl">
+              <h1 className="mt-4 text-4xl font-bold tracking-tight text-white sm:text-5xl lg:text-6xl leading-[1.08]">
+                <span className="block text-white">ANTYODAYA 2026</span>
+                <span className="mt-1 block text-2xl font-bold tracking-wide text-amber-300 sm:text-3xl">
                   FRESHERS PARTY
                 </span>
               </h1>
 
-              <p className="mt-4 text-base font-semibold text-blue-100 sm:text-lg">
+              <p className="mt-3.5 text-base font-semibold text-blue-100 sm:text-lg">
                 Welcome Night at Shreeyash College of Engineering &amp; Technology.
               </p>
 
-              <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
-                Celebrate the beginning of an exciting college journey. Register online, secure your entry and experience an unforgettable Freshers Party.
+              <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
+                Official online registration, Razorpay payment verification, and digital QR entry pass portal for students, faculty, and invited guests.
               </p>
 
               {/* Countdown Timer */}
               <CountdownTimer targetIso={event.eventDate} />
 
               {/* Hero CTAs */}
-              <div className="mt-8 flex flex-wrap gap-3">
+              <div className="mt-7 flex flex-wrap gap-3">
                 {registrationActive ? (
                   <Link
                     href="/register"
-                    className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 px-7 py-3.5 text-sm font-bold text-white shadow-lg shadow-purple-600/30 transition hover:scale-[1.02] hover:from-blue-500 hover:to-purple-500"
+                    className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/25 transition hover:bg-blue-500"
                   >
                     Register Now
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                 ) : (
-                  <span className="inline-flex items-center gap-2 rounded-full bg-slate-700 px-7 py-3.5 text-sm font-bold text-slate-300 cursor-not-allowed">
+                  <span className="inline-flex items-center gap-2 rounded-xl bg-slate-700 px-6 py-3 text-sm font-bold text-slate-300 cursor-not-allowed">
                     Registration Closed
                   </span>
                 )}
 
                 <a
-                  href="#event-details"
-                  className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-6 py-3.5 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20"
+                  href="#categories"
+                  className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/20"
                 >
-                  Explore Event
+                  View Pass Tiers
                 </a>
 
                 <button
                   type="button"
                   onClick={() => setShowContact(true)}
-                  className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-6 py-3.5 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20"
+                  className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/20"
                 >
                   <PhoneCall className="h-4 w-4 text-emerald-300" />
                   Contact Organizers
@@ -260,37 +257,70 @@ export function LandingClient({ event }: { event: PublicEventData | null }) {
               </div>
             </div>
 
-            {/* Right Visual Photograph Showcase */}
-            <div className="lg:col-span-6">
-              <div className="relative overflow-hidden rounded-3xl border border-white/20 bg-slate-900/60 p-2.5 shadow-2xl backdrop-blur-md">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/images/hero-fest-counter.jpg"
-                  alt="Students registering at the Antyodaya 2026 Freshers Party registration counter"
-                  className="aspect-[16/10] w-full rounded-2xl object-cover"
-                />
-
-                {/* Floating Brand & Pass Verification Badge */}
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-slate-950/85 px-4 py-3">
+            {/* Right Professional Event Overview Dashboard Card */}
+            <div className="lg:col-span-5">
+              <div className="rounded-2xl border border-white/15 bg-slate-900/80 p-5 shadow-2xl backdrop-blur-md">
+                <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-4">
                   <div className="flex items-center gap-3">
-                    <div className="rounded-xl bg-white px-2.5 py-1 shadow-sm">
+                    <div className="rounded-xl bg-white p-1.5 shadow-sm">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={event.logoUrl || "/images/antyodaya-2026-logo.jpg"}
                         alt={event.name}
-                        className="h-9 w-auto object-contain"
+                        className="h-10 w-auto object-contain"
                       />
                     </div>
                     <div>
-                      <p className="text-xs font-bold text-white">Instant QR Digital Pass</p>
-                      <p className="text-[11px] text-slate-300">
-                        Verified Razorpay Checkout &amp; Gate Entry
-                      </p>
+                      <p className="text-sm font-bold text-white">Event Pass Portal</p>
+                      <p className="text-xs text-slate-300">SYCET • Chhatrapati Sambhajinagar</p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-3 py-1 text-[11px] font-bold text-emerald-300">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-1 text-[11px] font-bold text-emerald-300">
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    Official Portal
+                    Verified
+                  </span>
+                </div>
+
+                {/* Live Summary Metrics */}
+                <div className="mt-4 grid grid-cols-2 gap-3">
+                  <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+                    <p className="text-[11px] uppercase tracking-wider text-slate-400">Available Seats</p>
+                    <p className="mt-1 text-xl font-bold text-white">
+                      {activeCategories.reduce((sum, c) => sum + c.availableSlots, 0)}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+                    <p className="text-[11px] uppercase tracking-wider text-slate-400">Active Categories</p>
+                    <p className="mt-1 text-xl font-bold text-white">{activeCategories.length} Tiers</p>
+                  </div>
+                </div>
+
+                {/* Live Tier Summary List */}
+                <div className="mt-4 space-y-2">
+                  {activeCategories.map((c) => (
+                    <div
+                      key={c.id}
+                      className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-xs"
+                    >
+                      <span className="font-semibold text-slate-100">{c.name}</span>
+                      <div className="flex items-center gap-3">
+                        <span className="text-[11px] text-emerald-300">{c.availableSlots} left</span>
+                        <span className="font-bold text-amber-300">
+                          ₹{c.feeAmount.toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3 text-[11px] text-slate-300">
+                  <span className="inline-flex items-center gap-1.5">
+                    <ShieldCheck className="h-3.5 w-3.5 text-blue-400" />
+                    Year-Locked Razorpay Checkout
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <QrCode className="h-3.5 w-3.5 text-emerald-400" />
+                    Instant PDF &amp; QR Pass
                   </span>
                 </div>
               </div>
@@ -467,11 +497,7 @@ export function LandingClient({ event }: { event: PublicEventData | null }) {
             </p>
           </div>
 
-          <div
-            className={`mt-10 grid gap-6 sm:grid-cols-2 ${
-              activeCategories.length <= 3 ? "lg:grid-cols-3" : "lg:grid-cols-4"
-            }`}
-          >
+          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {HOW_IT_WORKS.map((item) => {
               const Icon = item.icon;
               return (
@@ -495,75 +521,69 @@ export function LandingClient({ event }: { event: PublicEventData | null }) {
           </div>
         </section>
 
-        {/* 6. CAMPUS EVENT EXPERIENCE */}
-        <section id="experience" className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-10">
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        {/* 6. PORTAL SYSTEM & GATE ENTRY OVERVIEW */}
+        <section id="experience" className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <div className="flex flex-col justify-between gap-4 border-b border-slate-100 pb-6 sm:flex-row sm:items-end">
             <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-indigo-700">
-                <Users className="h-3.5 w-3.5" /> Campus Event Experience
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-blue-700">
+                <ShieldCheck className="h-3.5 w-3.5" /> Event Portal Capabilities
               </span>
-              <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-[#0B192C]">
-                Vibrant Campus Atmosphere &amp; Fast Gate Entry
+              <h2 className="mt-3 text-2xl font-bold tracking-tight text-[#0B192C] sm:text-3xl">
+                Centralized Registration &amp; Gate Verification System
               </h2>
-              <p className="mt-2 max-w-2xl text-sm text-slate-600">
-                Dedicated student volunteers, welcoming registration counters, and instant QR pass scanning keep queues moving smoothly so you spend more time celebrating.
+              <p className="mt-1.5 max-w-2xl text-sm text-slate-600">
+                Designed for fast student signup, automated payment reconciliation, and secure one-time QR gate entry at Shreeyash College of Engineering &amp; Technology.
               </p>
             </div>
+            {registrationActive && (
+              <Link
+                href="/register"
+                className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-[#0B192C] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-blue-600"
+              >
+                Open Registration Form <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            )}
           </div>
 
-          <div className="mt-8 grid gap-6 lg:grid-cols-12">
-            {/* Large Primary Feature Photo */}
-            <div className="group relative overflow-hidden rounded-2xl border border-slate-200 lg:col-span-7">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/images/hero-fest-counter.jpg"
-                alt="Students registering at the college Freshers Party counter"
-                className="h-full min-h-[280px] w-full object-cover transition duration-500 group-hover:scale-105"
-              />
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/90 via-slate-950/50 to-transparent p-6 text-white">
-                <span className="rounded-full bg-blue-600 px-2.5 py-0.5 text-[11px] font-bold">
-                  Registration Counters
-                </span>
-                <h3 className="mt-2 text-lg font-bold">
-                  Students Registering &amp; Volunteers Assisting at Welcome Desks
-                </h3>
-                <p className="mt-1 text-xs text-slate-200">
-                  Friendly student coordinators verify digital passes in seconds at every campus counter.
-                </p>
+          <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-100 text-blue-700">
+                <Users className="h-5 w-5" />
               </div>
+              <h3 className="mt-4 text-sm font-bold text-[#0B192C]">Year-Locked Tiers</h3>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                Strict validation locks 1st Year (₹99), 2nd &amp; 3rd Year (₹149), and Guest / Staff (₹249) pricing.
+              </p>
             </div>
 
-            {/* Two Supporting Campus Photography Cards */}
-            <div className="grid gap-6 lg:col-span-5">
-              <div className="group relative overflow-hidden rounded-2xl border border-slate-200">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/images/campus-qr-checkin.jpg"
-                  alt="Digital QR pass verification at college welcome counter"
-                  className="h-52 w-full object-cover transition duration-500 group-hover:scale-105"
-                />
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/90 via-slate-950/45 to-transparent p-4 text-white">
-                  <p className="text-sm font-bold">Digital QR Pass Verification</p>
-                  <p className="text-xs text-slate-200">
-                    One-tap camera scan validates payment and prevents duplicate entry.
-                  </p>
-                </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700">
+                <CreditCard className="h-5 w-5" />
               </div>
+              <h3 className="mt-4 text-sm font-bold text-[#0B192C]">Razorpay Verification</h3>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                Every payment is cryptographically verified server-side before issuing an active event pass.
+              </p>
+            </div>
 
-              <div className="group relative overflow-hidden rounded-2xl border border-slate-200">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/images/campus-entrance.jpg"
-                  alt="Illuminated college campus Freshers Party entrance"
-                  className="h-52 w-full object-cover transition duration-500 group-hover:scale-105"
-                />
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/90 via-slate-950/45 to-transparent p-4 text-white">
-                  <p className="text-sm font-bold">Grand Campus Entrance &amp; Fest Night</p>
-                  <p className="text-xs text-slate-200">
-                    Festive lighting, music, and welcoming vibes at Shreeyash College.
-                  </p>
-                </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+                <ScanLine className="h-5 w-5" />
               </div>
+              <h3 className="mt-4 text-sm font-bold text-[#0B192C]">Live Gate QR Scanner</h3>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                Gate staff scan student QR codes cleanly in real time with atomic duplicate-entry prevention.
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                <Ticket className="h-5 w-5" />
+              </div>
+              <h3 className="mt-4 text-sm font-bold text-[#0B192C]">Digital &amp; PDF Pass</h3>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                Students immediately receive a personalized digital QR pass and print-ready front/back PDF ticket.
+              </p>
             </div>
           </div>
         </section>
