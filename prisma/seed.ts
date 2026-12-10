@@ -10,9 +10,9 @@ try {
 const prisma = new PrismaClient();
 
 async function main() {
-  const adminEmail = process.env.SEED_ADMIN_EMAIL || "admin@enterprenex.local";
+  const adminEmail = (process.env.SEED_ADMIN_EMAIL || "admin@enterprenex.local").toLowerCase();
   const adminPassword = process.env.SEED_ADMIN_PASSWORD || "ChangeMeAdmin!2026";
-  const staffEmail = process.env.SEED_STAFF_EMAIL || "gate1@enterprenex.local";
+  const staffEmail = (process.env.SEED_STAFF_EMAIL || "gate1@enterprenex.local").toLowerCase();
   const staffPassword = process.env.SEED_STAFF_PASSWORD || "ChangeMeStaff!2026";
 
   const adminHash = await bcrypt.hash(adminPassword, 12);
@@ -35,25 +35,43 @@ async function main() {
     },
   });
 
-  if (adminEmail !== "admin@enterprenex.local") {
-    await prisma.admin.updateMany({
-      where: { email: "admin@enterprenex.local" },
-      data: { isActive: false },
+  await prisma.admin.updateMany({
+    where: { email: { not: adminEmail } },
+    data: { isActive: false },
+  });
+
+  const existingStaff = await prisma.staff.findFirst({
+    where: { OR: [{ email: staffEmail }, { staffCode: "STF-001" }] },
+  });
+  if (existingStaff) {
+    await prisma.staff.update({
+      where: { id: existingStaff.id },
+      data: {
+        name: "Gate 1 Verifier",
+        email: staffEmail,
+        phone: "+91-8329771399",
+        passwordHash: staffHash,
+        assignedGate: "Gate 1 - Main Entrance",
+        isActive: true,
+      },
+    });
+  } else {
+    await prisma.staff.create({
+      data: {
+        staffCode: "STF-001",
+        name: "Gate 1 Verifier",
+        email: staffEmail,
+        phone: "+91-8329771399",
+        passwordHash: staffHash,
+        assignedGate: "Gate 1 - Main Entrance",
+        isActive: true,
+      },
     });
   }
 
-  await prisma.staff.upsert({
-    where: { email: staffEmail },
-    update: { isActive: true },
-    create: {
-      staffCode: "STF-001",
-      name: "Gate 1 Verifier",
-      email: staffEmail,
-      phone: "+91-8329771399",
-      passwordHash: staffHash,
-      assignedGate: "Gate 1 - Main Entrance",
-      isActive: true,
-    },
+  await prisma.staff.updateMany({
+    where: { email: { not: staffEmail } },
+    data: { isActive: false },
   });
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";

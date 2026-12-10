@@ -63,7 +63,7 @@ export default function StaffLoginPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="gate1@enterprenex.local"
+              placeholder="staff@sycet.com"
               className="mt-1 w-full rounded-xl border border-white/15 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-emerald-400 focus:outline-none"
             />
           </div>
