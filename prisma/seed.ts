@@ -78,7 +78,7 @@ async function main() {
   const existingEvent = await prisma.event.findFirst({ where: { isActive: true } });
   const eventPayload = {
     name: "Antyodaya 2026 — Freshers Party",
-    tagline: "Welcome Night at Shreeyash College of Engineering & Technology",
+    tagline: "Welcome to Shreeyash College of Engineering & Technology",
     description:
       "Official registration and digital QR entry pass portal for Antyodaya 2026 at Shreeyash College of Engineering & Technology, Chhatrapati Sambhajinagar. Register online, complete Razorpay payment, and receive your personalized digital & printable QR entry pass.",
     logoUrl: "/images/antyodaya-2026-logo.jpg",

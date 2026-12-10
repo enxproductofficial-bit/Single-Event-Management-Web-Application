@@ -178,7 +178,7 @@ export function LandingClient({ event }: { event: PublicEventData | null }) {
   const activeCategories = event.categories.filter((c) => c.isActive);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F6F8FC] text-slate-900">
+    <div className="min-h-screen flex flex-col overflow-x-hidden bg-[#F6F8FC] text-slate-900">
       <Navbar
         eventName={event.name}
         logoUrl={event.logoUrl}
@@ -199,7 +199,7 @@ export function LandingClient({ event }: { event: PublicEventData | null }) {
         <div className="relative mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
           <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
             {/* Left Content */}
-            <div className="lg:col-span-7">
+            <div className="min-w-0 lg:col-span-7">
               <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3.5 py-1 text-xs font-bold tracking-wide text-emerald-200">
                 <span className="h-2 w-2 rounded-full bg-emerald-400" />
                 {registrationActive ? "ONLINE REGISTRATION OPEN" : "REGISTRATION CLOSED"}
@@ -213,7 +213,7 @@ export function LandingClient({ event }: { event: PublicEventData | null }) {
               </h1>
 
               <p className="mt-3.5 text-base font-semibold text-blue-100 sm:text-lg">
-                Welcome Night at Shreeyash College of Engineering &amp; Technology.
+                Welcome to Shreeyash College of Engineering &amp; Technology.
               </p>
 
               <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
@@ -258,7 +258,7 @@ export function LandingClient({ event }: { event: PublicEventData | null }) {
             </div>
 
             {/* Right Professional Event Overview Dashboard Card */}
-            <div className="lg:col-span-5">
+            <div className="min-w-0 lg:col-span-5">
               <div className="rounded-2xl border border-white/15 bg-slate-900/80 p-5 shadow-2xl backdrop-blur-md">
                 <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-4">
                   <div className="flex items-center gap-3">

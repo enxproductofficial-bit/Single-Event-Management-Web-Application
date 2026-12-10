@@ -168,14 +168,18 @@ export async function POST(req: NextRequest) {
     });
 
     if (created.event.emailEnabled) {
-      await sendEmailNotification({
-        registrationId: created.id,
-        toEmail: created.student.email,
-        eventType: "REGISTRATION_CONFIRMATION",
-        subject: `Registration Confirmed (${created.registrationCode}) — ${created.event.name}`,
-        text: `Hi ${created.student.fullName}, your registration ${created.registrationCode} for ${created.category.name} (Fee: INR ${Number(created.feeSnapshot)}) is confirmed. Complete payment to generate your digital QR pass.`,
-        html: `<p>Hi <strong>${created.student.fullName}</strong>,</p><p>Your registration <strong>${created.registrationCode}</strong> under <strong>${created.category.name}</strong> (INR ${Number(created.feeSnapshot)}) is confirmed. Complete online payment to unlock your digital QR pass.</p>`,
-      });
+      try {
+        await sendEmailNotification({
+          registrationId: created.id,
+          toEmail: created.student.email,
+          eventType: "REGISTRATION_CONFIRMATION",
+          subject: `Registration Confirmed (${created.registrationCode}) — ${created.event.name}`,
+          text: `Hi ${created.student.fullName}, your registration ${created.registrationCode} for ${created.category.name} (Fee: INR ${Number(created.feeSnapshot)}) is confirmed. Complete payment to generate your digital QR pass.`,
+          html: `<p>Hi <strong>${created.student.fullName}</strong>,</p><p>Your registration <strong>${created.registrationCode}</strong> under <strong>${created.category.name}</strong> (INR ${Number(created.feeSnapshot)}) is confirmed. Complete online payment to unlock your digital QR pass.</p>`,
+        });
+      } catch (notifyErr) {
+        console.error("[api/registrations] Notification skipped after registration:", notifyErr);
+      }
     }
 
     const sessionUser = {
