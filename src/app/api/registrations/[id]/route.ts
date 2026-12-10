@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getClientIp, requireRole } from "@/lib/auth";
 import { updateRegistrationSchema } from "@/lib/validators";
 import { recordAuditLog } from "@/lib/audit";
+import { isCategoryAllowedForAcademicYear } from "@/lib/category-lock";
 import { buildVerifyUrl, generateQrCodeDataUrl, issueOrEnsurePassForRegistration } from "@/lib/pass-generator";
 
 async function loadRegistrationPayload(id: string) {
@@ -157,24 +158,33 @@ export async function PATCH(
         });
       }
 
-      // Allow category switch only before payment
-      if (input.categoryId && input.categoryId !== reg.categoryId && reg.status !== "PAID") {
-        const cat = await tx.registrationCategory.findFirst({
-          where: { id: input.categoryId, eventId: reg.eventId, isActive: true },
-        });
-        if (!cat) throw new Error("CATEGORY_INVALID");
-        const used = await tx.registration.count({
-          where: { categoryId: cat.id, status: { notIn: ["CANCELLED", "REFUNDED"] } },
-        });
-        if (used >= cat.capacity) throw new Error("CATEGORY_FULL");
+      // Enforce academic-year lock if academicYear or category changes before payment
+      const effectiveYear = input.academicYear ?? reg.student.academicYear;
+      const targetCategoryId =
+        input.categoryId && input.categoryId !== reg.categoryId ? input.categoryId : reg.categoryId;
 
-        await tx.registration.update({
-          where: { id: reg.id },
-          data: {
-            categoryId: cat.id,
-            feeSnapshot: cat.feeAmount,
-          },
+      if (reg.status !== "PAID" && (input.categoryId !== undefined || input.academicYear !== undefined)) {
+        const targetCat = await tx.registrationCategory.findFirst({
+          where: { id: targetCategoryId, eventId: reg.eventId, isActive: true },
         });
+        if (!targetCat) throw new Error("CATEGORY_INVALID");
+        if (!isCategoryAllowedForAcademicYear(targetCat.slug, effectiveYear)) {
+          throw new Error("CATEGORY_YEAR_MISMATCH");
+        }
+        if (targetCat.id !== reg.categoryId) {
+          const used = await tx.registration.count({
+            where: { categoryId: targetCat.id, status: { notIn: ["CANCELLED", "REFUNDED"] } },
+          });
+          if (used >= targetCat.capacity) throw new Error("CATEGORY_FULL");
+
+          await tx.registration.update({
+            where: { id: reg.id },
+            data: {
+              categoryId: targetCat.id,
+              feeSnapshot: targetCat.feeAmount,
+            },
+          });
+        }
       }
     });
 
@@ -214,6 +224,12 @@ export async function PATCH(
   } catch (err) {
     if (err instanceof Error && err.message === "CATEGORY_FULL") {
       return NextResponse.json({ error: "Target category has reached capacity." }, { status: 409 });
+    }
+    if (err instanceof Error && err.message === "CATEGORY_YEAR_MISMATCH") {
+      return NextResponse.json(
+        { error: "Selected payment category does not match Academic Year / Role lock." },
+        { status: 400 }
+      );
     }
     console.error("[api/registrations/[id] PATCH] Error:", err);
     return NextResponse.json({ error: "Failed to update registration" }, { status: 500 });

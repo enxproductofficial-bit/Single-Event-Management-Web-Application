@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { createRegistrationSchema } from "@/lib/validators";
 import { getClientIp, setSessionCookie, signSessionToken } from "@/lib/auth";
 import { recordAuditLog } from "@/lib/audit";
+import { isCategoryAllowedForAcademicYear } from "@/lib/category-lock";
 import { sendEmailNotification } from "@/lib/notifications";
 
 export async function POST(req: NextRequest) {
@@ -39,6 +40,10 @@ export async function POST(req: NextRequest) {
 
       if (!category) {
         throw new Error("CATEGORY_NOT_FOUND");
+      }
+
+      if (!isCategoryAllowedForAcademicYear(category.slug, input.academicYear)) {
+        throw new Error("CATEGORY_YEAR_MISMATCH");
       }
 
       if ((category.opensAt && category.opensAt > now) || (category.closesAt && category.closesAt < now)) {
@@ -207,6 +212,15 @@ export async function POST(req: NextRequest) {
     if (err instanceof Error) {
       if (err.message === "CATEGORY_NOT_FOUND") {
         return NextResponse.json({ error: "Selected registration category is unavailable." }, { status: 400 });
+      }
+      if (err.message === "CATEGORY_YEAR_MISMATCH") {
+        return NextResponse.json(
+          {
+            error:
+              "Selected payment tier is locked by Academic Year / Role. 1st Year must pay ₹99, 2nd & 3rd Year must pay ₹149, and Guest / Staff must pay ₹249.",
+          },
+          { status: 400 }
+        );
       }
       if (err.message === "CATEGORY_CLOSED") {
         return NextResponse.json({ error: "Selected category registration window is closed." }, { status: 400 });

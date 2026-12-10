@@ -110,6 +110,34 @@ async function main() {
       "Arrive 30 minutes prior to entry closing time. Keep screen brightness high when presenting your mobile QR pass or bring a clear A4 printout.",
   };
 
+  const categorySpecs = [
+    {
+      name: "1st Year Student",
+      slug: "first-year-student",
+      description: "Locked exclusively for 1st Year students.",
+      feeAmount: 99,
+      capacity: 300,
+      sortOrder: 1,
+    },
+    {
+      name: "2nd & 3rd Year Student",
+      slug: "second-third-year-student",
+      description: "Locked exclusively for 2nd & 3rd Year students.",
+      feeAmount: 149,
+      capacity: 250,
+      sortOrder: 2,
+    },
+    {
+      name: "Guest / Staff",
+      slug: "guest-staff",
+      description: "Locked exclusively for Teaching / Non-Teaching Staff & External Guests.",
+      feeAmount: 249,
+      capacity: 100,
+      sortOrder: 3,
+    },
+  ];
+
+  let targetEventId = existingEvent?.id;
   if (!existingEvent) {
     const event = await prisma.event.create({
       data: {
@@ -123,50 +151,51 @@ async function main() {
           create: instructionsPayload,
         },
         categories: {
-          create: [
-            {
-              name: "Regular Student",
-              slug: "regular-student",
-              description: "Standard single entry pass for enrolled students.",
-              feeAmount: 500,
-              capacity: 300,
-              isActive: true,
-              sortOrder: 1,
-            },
-            {
-              name: "Couple Entry",
-              slug: "couple-entry",
-              description: "Partner entry category.",
-              feeAmount: 900,
-              capacity: 100,
-              isActive: true,
-              sortOrder: 2,
-            },
-            {
-              name: "VIP Entry",
-              slug: "vip-entry",
-              description: "Priority seating & VIP lounge access.",
-              feeAmount: 1000,
-              capacity: 50,
-              isActive: true,
-              sortOrder: 3,
-            },
-            {
-              name: "Guest Entry",
-              slug: "guest-entry",
-              description: "Invited external or alumni guest entry.",
-              feeAmount: 700,
-              capacity: 50,
-              isActive: true,
-              sortOrder: 4,
-            },
-          ],
+          create: categorySpecs.map((c) => ({ ...c, isActive: true })),
         },
       },
     });
+    targetEventId = event.id;
     console.log(`[seed] Created event: ${event.name} (${event.id})`);
   } else {
     console.log(`[seed] Active event already exists (${existingEvent.name}); preserving admin customizations.`);
+  }
+
+  if (targetEventId) {
+    for (const spec of categorySpecs) {
+      await prisma.registrationCategory.upsert({
+        where: { eventId_slug: { eventId: targetEventId, slug: spec.slug } },
+        update: {
+          name: spec.name,
+          description: spec.description,
+          feeAmount: spec.feeAmount,
+          capacity: spec.capacity,
+          sortOrder: spec.sortOrder,
+          isActive: true,
+        },
+        create: {
+          eventId: targetEventId,
+          ...spec,
+          isActive: true,
+        },
+      });
+    }
+
+    const legacySlugs = ["regular-student", "couple-entry", "vip-entry", "guest-entry"];
+    await prisma.registrationCategory.deleteMany({
+      where: {
+        eventId: targetEventId,
+        slug: { in: legacySlugs },
+        registrations: { none: {} },
+      },
+    });
+    await prisma.registrationCategory.updateMany({
+      where: {
+        eventId: targetEventId,
+        slug: { in: legacySlugs },
+      },
+      data: { isActive: false },
+    });
   }
 
   console.log("[seed] Seed completed successfully.");

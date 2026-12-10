@@ -13,12 +13,19 @@ import {
   Loader2,
   AlertCircle,
   CreditCard,
+  Lock,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { DigitalPassCard, type DigitalPassProps } from "@/components/PassCard";
+import {
+  getCategoryLockReason,
+  getLockedCategorySlugForYear,
+  LOCKED_CATEGORY_SLUGS,
+} from "@/lib/category-lock";
 
 interface CategoryOption {
   id: string;
+  slug: string;
   name: string;
   description: string;
   feeAmount: number;
@@ -96,18 +103,42 @@ function RegisterFormInner() {
       .then((data) => {
         if (data.event) {
           setEvent(data.event);
-          if (!form.categoryId && data.event.categories?.length) {
-            const firstAvail = data.event.categories.find((c: CategoryOption) => c.isAvailable);
-            if (firstAvail) {
-              setForm((prev) => ({ ...prev, categoryId: firstAvail.id }));
-            }
+          const cats: CategoryOption[] = data.event.categories || [];
+          const preCat = cats.find((c) => c.id === preselectedCategory && c.isAvailable);
+          let initialYear = "First Year";
+          if (preCat?.slug === LOCKED_CATEGORY_SLUGS.SECOND_THIRD_YEAR) {
+            initialYear = "Second Year";
+          } else if (preCat?.slug === LOCKED_CATEGORY_SLUGS.GUEST_STAFF) {
+            initialYear = "Guest / Staff";
           }
+          const requiredSlug = getLockedCategorySlugForYear(initialYear);
+          const matchingCat =
+            preCat ||
+            cats.find((c) => c.isAvailable && (!requiredSlug || c.slug === requiredSlug)) ||
+            cats.find((c) => c.isAvailable);
+          setForm((prev) => ({
+            ...prev,
+            academicYear: initialYear,
+            categoryId: matchingCat ? matchingCat.id : "",
+          }));
         }
       })
       .catch(() => setError("Unable to load event information."))
       .finally(() => setLoadingEvent(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  function handleAcademicYearChange(nextYear: string) {
+    const requiredSlug = getLockedCategorySlugForYear(nextYear);
+    const matched = event?.categories.find(
+      (c) => c.isActive && c.isAvailable && (!requiredSlug || c.slug === requiredSlug)
+    );
+    setForm((prev) => ({
+      ...prev,
+      academicYear: nextYear,
+      categoryId: matched ? matched.id : "",
+    }));
+  }
 
   async function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -144,8 +175,14 @@ function RegisterFormInner() {
       }
     }
     if (targetStep > 3) {
-      if (!form.categoryId) {
+      const chosenCat = event?.categories.find((c) => c.id === form.categoryId);
+      if (!chosenCat || !chosenCat.isAvailable) {
         setError("Please select an available registration category.");
+        return false;
+      }
+      const lockMsg = getCategoryLockReason(chosenCat.slug, form.academicYear);
+      if (lockMsg) {
+        setError(lockMsg);
         return false;
       }
     }
@@ -445,55 +482,60 @@ function RegisterFormInner() {
               <div className="space-y-4">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-slate-700">College Name *</label>
+                    <label className="block text-xs font-semibold text-slate-700">
+                      {form.academicYear === "Guest / Staff" ? "College / Organization *" : "College Name *"}
+                    </label>
                     <input
                       type="text"
                       value={form.collegeName}
                       onChange={(e) => setForm({ ...form, collegeName: e.target.value })}
-                      placeholder="e.g. St. Xavier's Institute of Technology"
+                      placeholder="e.g. Shreeyash College of Engineering & Technology"
                       className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">Department *</label>
+                    <label className="block text-xs font-semibold text-slate-700">
+                      {form.academicYear === "Guest / Staff" ? "Department / Role *" : "Department *"}
+                    </label>
                     <input
                       type="text"
                       value={form.department}
                       onChange={(e) => setForm({ ...form, department: e.target.value })}
-                      placeholder="e.g. Computer Engineering"
+                      placeholder={form.academicYear === "Guest / Staff" ? "e.g. Faculty / Admin / Guest" : "e.g. Computer Engineering"}
                       className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">Academic Year *</label>
+                    <label className="block text-xs font-semibold text-slate-700">Academic Year / Role *</label>
                     <select
                       value={form.academicYear}
-                      onChange={(e) => setForm({ ...form, academicYear: e.target.value })}
+                      onChange={(e) => handleAcademicYearChange(e.target.value)}
                       className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
                     >
-                      <option value="First Year">First Year</option>
-                      <option value="Second Year">Second Year</option>
-                      <option value="Third Year">Third Year</option>
-                      <option value="Final Year">Final Year</option>
-                      <option value="Postgraduate">Postgraduate</option>
+                      <option value="First Year">1st Year Student (Locked to ₹99)</option>
+                      <option value="Second Year">2nd Year Student (Locked to ₹149)</option>
+                      <option value="Third Year">3rd Year Student (Locked to ₹149)</option>
+                      <option value="Guest / Staff">Guest / Staff (Locked to ₹249)</option>
                     </select>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">Class *</label>
+                    <label className="block text-xs font-semibold text-slate-700">
+                      {form.academicYear === "Guest / Staff" ? "Designation / Guest Type *" : "Class *"}
+                    </label>
                     <input
                       type="text"
                       value={form.className}
                       onChange={(e) => setForm({ ...form, className: e.target.value })}
-                      placeholder="e.g. FE-CS / B.Tech"
+                      placeholder={form.academicYear === "Guest / Staff" ? "e.g. Professor / Alumni / Guest" : "e.g. FE-CS / SY-CS / TY-CS"}
                       className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">Division</label>
+                    <label className="block text-xs font-semibold text-slate-700">Division (Optional)</label>
                     <input
                       type="text"
                       value={form.division}
@@ -504,12 +546,14 @@ function RegisterFormInner() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">Roll Number *</label>
+                    <label className="block text-xs font-semibold text-slate-700">
+                      {form.academicYear === "Guest / Staff" ? "Staff Code / ID Number *" : "Roll Number *"}
+                    </label>
                     <input
                       type="text"
                       value={form.rollNumber}
                       onChange={(e) => setForm({ ...form, rollNumber: e.target.value })}
-                      placeholder="e.g. 2026CS042"
+                      placeholder={form.academicYear === "Guest / Staff" ? "e.g. STF-102 or GUEST" : "e.g. 2026CS042"}
                       className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
                     />
                   </div>
@@ -548,20 +592,34 @@ function RegisterFormInner() {
             {/* STEP 3 */}
             {step === 3 && (
               <div className="space-y-4">
+                <div className="flex items-start gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs text-indigo-900">
+                  <Lock className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
+                  <div>
+                    <p className="font-bold">
+                      Payment Tier Locked for {form.academicYear}
+                    </p>
+                    <p className="mt-0.5 text-indigo-800">
+                      Only the matching category for your selected Academic Year / Role is unlocked. Change your Academic Year / Role in Step 2 if needed.
+                    </p>
+                  </div>
+                </div>
+
                 <div className="grid gap-3 sm:grid-cols-2">
                   {event.categories
                     .filter((c) => c.isActive)
                     .map((cat) => {
-                      const selected = form.categoryId === cat.id;
+                      const lockReason = getCategoryLockReason(cat.slug, form.academicYear);
+                      const selectable = cat.isAvailable && !lockReason;
+                      const selected = form.categoryId === cat.id && selectable;
                       return (
                         <button
                           key={cat.id}
                           type="button"
-                          disabled={!cat.isAvailable}
-                          onClick={() => setForm({ ...form, categoryId: cat.id })}
+                          disabled={!selectable}
+                          onClick={() => selectable && setForm({ ...form, categoryId: cat.id })}
                           className={`rounded-2xl border p-4 text-left transition ${
-                            !cat.isAvailable
-                              ? "cursor-not-allowed border-slate-200 bg-slate-100 opacity-60"
+                            !selectable
+                              ? "cursor-not-allowed border-slate-200 bg-slate-100 opacity-55"
                               : selected
                                 ? "border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-600/20"
                                 : "border-slate-200 bg-white hover:border-indigo-300"
@@ -574,9 +632,17 @@ function RegisterFormInner() {
                             </span>
                           </div>
                           <p className="mt-1.5 text-xs text-slate-600">{cat.description}</p>
-                          <p className="mt-2 text-xs font-semibold text-emerald-700">
-                            {cat.isAvailable ? `${cat.availableSlots} slots available` : "Full / Unavailable"}
-                          </p>
+                          {lockReason ? (
+                            <p className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
+                              <Lock className="h-3.5 w-3.5" /> {lockReason}
+                            </p>
+                          ) : (
+                            <p className="mt-2 text-xs font-semibold text-emerald-700">
+                              {cat.isAvailable
+                                ? `${cat.availableSlots} slots available • Unlocked for ${form.academicYear}`
+                                : "Full / Unavailable"}
+                            </p>
+                          )}
                         </button>
                       );
                     })}

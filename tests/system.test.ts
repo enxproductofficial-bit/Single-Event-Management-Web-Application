@@ -429,6 +429,88 @@ describe("End-to-End Event Lifecycle Integration Tests (PostgreSQL)", () => {
     expect(reScanData.scanResult).toBe("DUPLICATE_ENTRY");
   });
 
+  it("enforces strict academic-year and role payment category locks (99 / 149 / 249)", async () => {
+    const activeCats = await prisma.registrationCategory.findMany({
+      where: { eventId, isActive: true },
+    });
+    const fyCat = activeCats.find((c) => c.slug === "first-year-student");
+    const syTyCat = activeCats.find((c) => c.slug === "second-third-year-student");
+    const staffCat = activeCats.find((c) => c.slug === "guest-staff");
+    expect(fyCat).toBeTruthy();
+    expect(syTyCat).toBeTruthy();
+    expect(staffCat).toBeTruthy();
+
+    const basePayload = {
+      fullName: "Year Lock Tester",
+      email: `lock.${uniqueSuffix}@college.edu`,
+      mobileNumber: `+9196${String(Date.now()).slice(-8)}`,
+      photoKey: "photos/lock-test.png",
+      photoUrl: "/api/files/photos/lock-test.png",
+      collegeName: "SYCET",
+      department: "CSE",
+      className: "SY-CSE",
+      rollNumber: "SY01",
+      termsAccepted: true,
+      consentAccepted: true,
+    };
+
+    // 2nd year trying 1st year ₹99 tier -> blocked (400)
+    const syTryingFy = await createRegistration(
+      makeJsonReq("http://localhost:3000/api/registrations", "POST", {
+        ...basePayload,
+        academicYear: "Second Year",
+        categoryId: fyCat!.id,
+      })
+    );
+    expect(syTryingFy.status).toBe(400);
+
+    // 3rd year trying Guest/Staff ₹249 tier -> blocked (400)
+    const tyTryingStaff = await createRegistration(
+      makeJsonReq("http://localhost:3000/api/registrations", "POST", {
+        ...basePayload,
+        academicYear: "Third Year",
+        categoryId: staffCat!.id,
+      })
+    );
+    expect(tyTryingStaff.status).toBe(400);
+
+    // 1st year trying ₹149 tier -> blocked (400)
+    const fyTryingSy = await createRegistration(
+      makeJsonReq("http://localhost:3000/api/registrations", "POST", {
+        ...basePayload,
+        academicYear: "First Year",
+        categoryId: syTyCat!.id,
+      })
+    );
+    expect(fyTryingSy.status).toBe(400);
+
+    // Guest / Staff trying ₹99 tier -> blocked (400)
+    const staffTryingFy = await createRegistration(
+      makeJsonReq("http://localhost:3000/api/registrations", "POST", {
+        ...basePayload,
+        academicYear: "Guest / Staff",
+        categoryId: fyCat!.id,
+      })
+    );
+    expect(staffTryingFy.status).toBe(400);
+
+    // Matching 2nd year on ₹149 tier -> succeeds cleanly
+    const validSy = await createRegistration(
+      makeJsonReq("http://localhost:3000/api/registrations", "POST", {
+        ...basePayload,
+        academicYear: "Second Year",
+        categoryId: syTyCat!.id,
+      })
+    );
+    expect(validSy.status).toBe(201);
+    const validData = await validSy.json();
+    expect(validData.registration.feeSnapshot).toBe(149);
+
+    // Cleanup lock test student/registration
+    await prisma.registration.deleteMany({ where: { id: validData.registration.id } });
+    await prisma.student.deleteMany({ where: { email: basePayload.email } });
+  });
+
   it("exports Admin reports in Excel, CSV, and PDF and loads dashboard KPIs", async () => {
     const dashRes = await adminDashboardRoute(
       makeJsonReq("http://localhost:3000/api/admin/dashboard", "GET", undefined, {

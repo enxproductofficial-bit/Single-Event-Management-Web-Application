@@ -369,10 +369,14 @@ export function LandingClient({ event }: { event: PublicEventData | null }) {
             </p>
           </div>
 
-          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <div
+            className={`mt-10 grid gap-6 sm:grid-cols-2 ${
+              activeCategories.length <= 3 ? "lg:grid-cols-3" : "lg:grid-cols-4"
+            }`}
+          >
             {activeCategories.map((cat, idx) => {
               const pct = Math.min(100, Math.round((cat.registeredCount / Math.max(1, cat.capacity)) * 100));
-              const featured = cat.name.toLowerCase().includes("vip") || idx === 2;
+              const featured = cat.name.toLowerCase().includes("vip") || idx === 1;
               return (
                 <div
                   key={cat.id}
@@ -463,7 +467,11 @@ export function LandingClient({ event }: { event: PublicEventData | null }) {
             </p>
           </div>
 
-          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <div
+            className={`mt-10 grid gap-6 sm:grid-cols-2 ${
+              activeCategories.length <= 3 ? "lg:grid-cols-3" : "lg:grid-cols-4"
+            }`}
+          >
             {HOW_IT_WORKS.map((item) => {
               const Icon = item.icon;
               return (
