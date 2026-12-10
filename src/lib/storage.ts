@@ -2,6 +2,7 @@ import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
 import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { get as getVercelBlob, put as putVercelBlob } from "@vercel/blob";
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 
@@ -76,7 +77,18 @@ function getS3Client(): S3Client {
   });
 }
 
+function isVercelBlobEnabled(): boolean {
+  return Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
+}
+
+function getVercelBlobAccess(): "public" | "private" {
+  return process.env.BLOB_ACCESS === "private" ? "private" : "public";
+}
+
 function getLocalStorageRoot(): string {
+  if (process.env.VERCEL) {
+    return path.join("/tmp", "storage");
+  }
   return path.resolve(process.cwd(), "storage");
 }
 
@@ -97,6 +109,16 @@ export async function uploadObject(params: {
   const safeHint = params.filenameHint.replace(/[^a-zA-Z0-9._-]/g, "_");
   const randomPrefix = crypto.randomBytes(8).toString("hex");
   const key = sanitizeStorageKey(`${params.folder}/${randomPrefix}-${safeHint}`);
+
+  if (isVercelBlobEnabled()) {
+    const blobAccess = getVercelBlobAccess();
+    const blob = await putVercelBlob(key, params.body, {
+      access: blobAccess,
+      addRandomSuffix: false,
+      contentType: params.contentType,
+    });
+    return { key, url: blobAccess === "public" ? blob.url : `/api/files/${key}` };
+  }
 
   if (isS3StorageEnabled()) {
     const client = getS3Client();
@@ -121,6 +143,20 @@ export async function uploadObject(params: {
 
 export async function readObject(key: string): Promise<{ buffer: Buffer; contentType: string } | null> {
   const safeKey = sanitizeStorageKey(key);
+
+  if (isVercelBlobEnabled()) {
+    try {
+      const result = await getVercelBlob(safeKey, { access: getVercelBlobAccess() });
+      if (!result || result.statusCode !== 200 || !result.stream) return null;
+      const arrayBuf = await new Response(result.stream).arrayBuffer();
+      return {
+        buffer: Buffer.from(arrayBuf),
+        contentType: result.blob.contentType || inferContentType(safeKey),
+      };
+    } catch {
+      return null;
+    }
+  }
 
   if (isS3StorageEnabled()) {
     try {
