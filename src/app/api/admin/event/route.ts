@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getClientIp, requireRole } from "@/lib/auth";
 import { recordAuditLog } from "@/lib/audit";
@@ -123,6 +124,13 @@ export async function PATCH(req: NextRequest) {
       where: { id: event.id },
       include: { instructions: true },
     });
+
+    try {
+      revalidatePath("/");
+      revalidatePath("/register");
+    } catch {
+      // Ignore outside Next.js request store (e.g. unit/integration tests)
+    }
 
     return NextResponse.json({ event: updated });
   } catch (err) {

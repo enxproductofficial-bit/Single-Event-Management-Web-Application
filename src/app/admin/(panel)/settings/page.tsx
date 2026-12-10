@@ -336,36 +336,65 @@ export default function AdminSettingsPage() {
         </div>
       </div>
 
-      {/* Back-of-Pass Event Instructions */}
+      {/* Registration & Entry Instructions (Admin Only) */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-        <h3 className="mb-4 text-sm font-bold text-[#0B192C]">
-          Back-of-Pass Entry Timings & Event Instructions
-        </h3>
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <h3 className="text-sm font-bold text-[#0B192C]">
+              Registration &amp; Entry Instructions &amp; Back-of-Pass Guidelines
+            </h3>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Super Admin only — changes saved here immediately update the public Registration &amp; Entry Instructions modal and generated PDF passes.
+            </p>
+          </div>
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+          >
+            <Save className="h-3.5 w-3.5" /> {saving ? "Saving..." : "Save Instructions"}
+          </button>
+        </div>
+
         <div className="grid gap-4 sm:grid-cols-2">
           {[
-            ["reportingTime", "Reporting Time"],
-            ["entryTiming", "Entry Closing / Entry Timing"],
-            ["studentIdRequirement", "Student ID Requirement"],
-            ["dressCode", "Dress Code"],
-            ["prohibitedItems", "Prohibited Items"],
-            ["nonTransferablePolicy", "Non-Transferable Policy"],
-            ["oneTimeEntryPolicy", "One-Time Entry Policy"],
-            ["emergencyContact", "Pass Emergency Contact"],
-            ["organizerContact", "Pass Organizer Contact"],
-            ["generalGuidelines", "General Guidelines"],
-          ].map(([key, label]) => (
-            <div key={key}>
+            { key: "reportingTime", label: "Reporting Time", multiline: false },
+            { key: "entryTiming", label: "Entry Closing / Entry Timing", multiline: false },
+            { key: "studentIdRequirement", label: "Student ID Requirement", multiline: false },
+            { key: "dressCode", label: "Dress Code", multiline: false },
+            { key: "nonTransferablePolicy", label: "Non-Transferable Policy", multiline: false },
+            { key: "oneTimeEntryPolicy", label: "One-Time Entry Policy", multiline: false },
+            { key: "emergencyContact", label: "Pass Emergency Contact", multiline: false },
+            { key: "organizerContact", label: "Pass Organizer Contact", multiline: false },
+            { key: "prohibitedItems", label: "Prohibited Items", multiline: true },
+            { key: "generalGuidelines", label: "General Guidelines", multiline: true },
+          ].map(({ key, label, multiline }) => (
+            <div key={key} className={multiline ? "sm:col-span-2" : ""}>
               <label className="text-xs font-semibold text-slate-700">{label}</label>
-              <input
-                value={form.instructions[key as keyof EventSettingsForm["instructions"]] || ""}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    instructions: { ...form.instructions, [key]: e.target.value },
-                  })
-                }
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-              />
+              {multiline ? (
+                <textarea
+                  rows={2}
+                  value={form.instructions[key as keyof EventSettingsForm["instructions"]] || ""}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      instructions: { ...form.instructions, [key]: e.target.value },
+                    })
+                  }
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                />
+              ) : (
+                <input
+                  value={form.instructions[key as keyof EventSettingsForm["instructions"]] || ""}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      instructions: { ...form.instructions, [key]: e.target.value },
+                    })
+                  }
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                />
+              )}
             </div>
           ))}
         </div>
