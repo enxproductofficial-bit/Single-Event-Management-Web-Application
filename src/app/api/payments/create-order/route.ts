@@ -135,6 +135,11 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     console.error("[api/payments/create-order] Error:", err);
-    return NextResponse.json({ error: "Failed to create Razorpay payment order" }, { status: 500 });
+    const errCode =
+      err && typeof err === "object" && "code" in err ? String((err as { code?: unknown }).code) : undefined;
+    return NextResponse.json(
+      { error: "Failed to create Razorpay payment order", ...(errCode ? { code: errCode } : {}) },
+      { status: 500 }
+    );
   }
 }

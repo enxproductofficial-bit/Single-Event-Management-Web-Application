@@ -5,13 +5,18 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 function resolveDatabaseUrl(): string | undefined {
-  const raw = process.env.DATABASE_URL_POOLED || process.env.DATABASE_URL;
+  // Prefer direct DATABASE_URL (supports Prisma interactive $transaction cleanly);
+  // clamp connection_limit on serverless to stay within provider limits.
+  const raw = process.env.DATABASE_URL || process.env.DATABASE_URL_POOLED;
   if (!raw) return undefined;
   try {
     const parsed = new URL(raw);
     const host = parsed.hostname.toLowerCase();
     if ((host.includes("pool") || host.includes("127.0.0.1")) && !parsed.searchParams.has("pgbouncer")) {
       parsed.searchParams.set("pgbouncer", "true");
+    }
+    if (process.env.VERCEL && !parsed.searchParams.has("connection_limit")) {
+      parsed.searchParams.set("connection_limit", "3");
     }
     return parsed.toString();
   } catch {

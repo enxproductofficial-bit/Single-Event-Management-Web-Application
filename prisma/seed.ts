@@ -158,6 +158,12 @@ async function main() {
     targetEventId = event.id;
     console.log(`[seed] Created event: ${event.name} (${event.id})`);
   } else {
+    if (existingEvent.tagline?.includes("Welcome Night")) {
+      await prisma.event.update({
+        where: { id: existingEvent.id },
+        data: { tagline: eventPayload.tagline },
+      });
+    }
     console.log(`[seed] Active event already exists (${existingEvent.name}); preserving admin customizations.`);
   }
 

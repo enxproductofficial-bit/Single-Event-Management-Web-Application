@@ -246,6 +246,11 @@ export async function POST(req: NextRequest) {
       }
     }
     console.error("[api/registrations] Error:", err);
-    return NextResponse.json({ error: "Failed to submit registration" }, { status: 500 });
+    const errCode =
+      err && typeof err === "object" && "code" in err ? String((err as { code?: unknown }).code) : undefined;
+    return NextResponse.json(
+      { error: "Failed to submit registration", ...(errCode ? { code: errCode } : {}) },
+      { status: 500 }
+    );
   }
 }
