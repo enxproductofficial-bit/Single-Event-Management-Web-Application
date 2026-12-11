@@ -16,6 +16,7 @@ export async function GET(
       where: { OR: [{ id }, { passCode: id }] },
       include: {
         qrToken: true,
+        payment: true,
         registration: {
           include: {
             student: true,
@@ -31,6 +32,17 @@ export async function GET(
     }
     if (auth.session.role === "STUDENT" && pass.registration.studentId !== auth.session.sub) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    if (
+      pass.status !== "ACTIVE" ||
+      pass.registration.status !== "PAID" ||
+      !pass.payment ||
+      pass.payment.status !== "SUCCESSFUL"
+    ) {
+      return NextResponse.json(
+        { error: "Digital pass is unavailable until payment is verified and active." },
+        { status: 403 }
+      );
     }
 
     const qrDataUrl =

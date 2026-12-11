@@ -354,6 +354,10 @@ export async function issueOrEnsurePassForRegistration(params: {
     throw new Error(`Cannot generate pass for ${registration.status.toLowerCase()} registration.`);
   }
 
+  if (registration.status !== "PAID") {
+    throw new Error("Cannot generate pass: registration payment is not completed.");
+  }
+
   const existingActive = registration.passes[0];
   if (existingActive && !params.regenerate) {
     return existingActive;

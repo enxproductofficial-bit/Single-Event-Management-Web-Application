@@ -25,7 +25,9 @@ async function loadRegistrationPayload(id: string) {
 
   if (!reg) return null;
 
-  const latestPass = reg.passes[0] ?? null;
+  const hasVerifiedPayment =
+    reg.status === "PAID" && reg.payments.some((p) => p.status === "SUCCESSFUL");
+  const latestPass = hasVerifiedPayment ? (reg.passes[0] ?? null) : null;
   let qrDataUrl: string | null = null;
   if (latestPass?.qrToken && latestPass.status === "ACTIVE") {
     qrDataUrl = await generateQrCodeDataUrl(buildVerifyUrl(latestPass.qrToken.token));

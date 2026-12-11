@@ -788,7 +788,7 @@ function RegisterFormInner() {
                     className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-bold text-white shadow hover:bg-emerald-700 disabled:opacity-50"
                   >
                     {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                    Confirm Registration & Proceed to Pay
+                    Save Details &amp; Proceed to Pay
                   </button>
                 </div>
               </div>
@@ -797,12 +797,12 @@ function RegisterFormInner() {
             {/* STEP 5: Checkout */}
             {step === 5 && createdReg && (
               <div className="space-y-5 text-center py-4">
-                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                  <CheckCircle2 className="h-8 w-8" />
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                  <CreditCard className="h-7 w-7" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">
-                    Registration Confirmed
+                  <p className="text-xs font-bold uppercase tracking-wider text-amber-700">
+                    Payment Required • Digital Pass Locked
                   </p>
                   <h2 className="mt-1 text-2xl font-extrabold text-slate-900">
                     {createdReg.registrationCode}
@@ -810,6 +810,9 @@ function RegisterFormInner() {
                   <p className="mt-1 text-sm text-slate-600">
                     Category: <strong>{createdReg.category.name}</strong> • Payable:{" "}
                     <strong>₹{createdReg.feeSnapshot.toLocaleString("en-IN")}</strong>
+                  </p>
+                  <p className="mt-2 text-xs text-slate-500">
+                    Your digital QR pass will be issued only after Razorpay payment succeeds.
                   </p>
                 </div>
 
