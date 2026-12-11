@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma, TX_OPTIONS } from "@/lib/prisma";
 import { getClientIp, requireRole } from "@/lib/auth";
 import { recordAuditLog } from "@/lib/audit";
+import { issueOrEnsurePassForRegistration } from "@/lib/pass-generator";
 
 export async function POST(
   req: NextRequest,
@@ -50,6 +51,54 @@ export async function POST(
       });
 
       return NextResponse.json({ ok: true, status: "CANCELLED" });
+    }
+
+    if (action === "RESTORE_PAID") {
+      const verifiedPayment = await prisma.payment.findFirst({
+        where: { registrationId: reg.id, status: "SUCCESSFUL" },
+        orderBy: { paidAt: "desc" },
+      });
+      if (!verifiedPayment || Number(verifiedPayment.refundAmount) > 0) {
+        return NextResponse.json(
+          { error: "Cannot restore pass without an unrefunded verified successful payment." },
+          { status: 400 }
+        );
+      }
+
+      await prisma.registration.update({
+        where: { id: reg.id },
+        data: {
+          status: "PAID",
+          cancelledAt: null,
+          cancellationReason: null,
+        },
+      });
+
+      const pass = await issueOrEnsurePassForRegistration({
+        registrationId: reg.id,
+        paymentId: verifiedPayment.id,
+        actorRole: "SUPER_ADMIN",
+        actorId: auth.session.sub,
+        actorEmail: auth.session.email,
+      });
+
+      await recordAuditLog({
+        actorRole: "SUPER_ADMIN",
+        actorId: auth.session.sub,
+        actorEmail: auth.session.email,
+        action: "REGISTRATION_RESTORED_PAID",
+        entityType: "Registration",
+        entityId: reg.id,
+        details: { passCode: pass.passCode, paymentId: verifiedPayment.id },
+        ipAddress: ip,
+      });
+
+      return NextResponse.json({
+        ok: true,
+        status: "PAID",
+        passId: pass.id,
+        passCode: pass.passCode,
+      });
     }
 
     if (action === "TOGGLE_EDIT_UNLOCK") {

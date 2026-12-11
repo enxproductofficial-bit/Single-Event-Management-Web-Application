@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma, TX_OPTIONS } from "@/lib/prisma";
 import { verifyPaymentSchema } from "@/lib/validators";
 import { getClientIp, requireRole } from "@/lib/auth";
-import { isRazorpayConfigured, verifyRazorpayPaymentSignature } from "@/lib/razorpay";
+import { getRazorpayClient, isRazorpayConfigured, verifyRazorpayPaymentSignature } from "@/lib/razorpay";
 import { recordAuditLog } from "@/lib/audit";
 import { issueOrEnsurePassForRegistration } from "@/lib/pass-generator";
 import { sendEmailNotification, sendWhatsAppNotification } from "@/lib/notifications";
@@ -66,7 +66,28 @@ export async function POST(req: NextRequest) {
       signature: razorpaySignature,
     });
 
+    let verifiedViaApiFallback = false;
+    let fallbackMethod: string | null = null;
     if (!validSignature) {
+      try {
+        const fetched = await getRazorpayClient().payments.fetch(razorpayPaymentId);
+        const expectedPaise = Math.round(Number(payment.amount) * 100);
+        if (
+          fetched &&
+          fetched.order_id === payment.razorpayOrderId &&
+          fetched.status === "captured" &&
+          Number(fetched.amount) === expectedPaise &&
+          fetched.currency === payment.currency
+        ) {
+          verifiedViaApiFallback = true;
+          fallbackMethod = fetched.method ?? null;
+        }
+      } catch (apiErr) {
+        console.error("[api/payments/verify] Razorpay API fallback check failed:", apiErr);
+      }
+    }
+
+    if (!validSignature && !verifiedViaApiFallback) {
       await prisma.payment.update({
         where: { id: payment.id },
         data: {
@@ -93,7 +114,9 @@ export async function POST(req: NextRequest) {
         data: {
           razorpayPaymentId,
           razorpaySignature,
+          ...(fallbackMethod ? { method: fallbackMethod } : {}),
           status: "SUCCESSFUL",
+          failureReason: null,
           paidAt: new Date(),
         },
       });
@@ -108,7 +131,7 @@ export async function POST(req: NextRequest) {
       actorRole: auth.session.role,
       actorId: auth.session.sub,
       actorEmail: auth.session.email,
-      action: "PAYMENT_VERIFIED",
+      action: verifiedViaApiFallback ? "PAYMENT_VERIFIED_API_FALLBACK" : "PAYMENT_VERIFIED",
       entityType: "Payment",
       entityId: updatedPayment.id,
       details: {

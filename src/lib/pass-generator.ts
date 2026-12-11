@@ -330,9 +330,8 @@ export async function issueOrEnsurePassForRegistration(params: {
         take: 1,
       },
       passes: {
-        where: { status: "ACTIVE" },
+        orderBy: { version: "desc" },
         include: { qrToken: true },
-        take: 1,
       },
     },
   });
@@ -358,16 +357,17 @@ export async function issueOrEnsurePassForRegistration(params: {
     throw new Error("Cannot generate pass: registration payment is not completed.");
   }
 
-  const existingActive = registration.passes[0];
+  const existingActive = registration.passes.find((p) => p.status === "ACTIVE");
   if (existingActive && !params.regenerate) {
     return existingActive;
   }
 
-  // Generate unique token + pass code
+  const latestAny = registration.passes[0];
+  // Generate unique token + pass code across all historical pass versions
   const rawToken = crypto.randomBytes(32).toString("hex");
   const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
   const verifyUrl = buildVerifyUrl(rawToken);
-  const nextVersion = existingActive ? existingActive.version + 1 : 1;
+  const nextVersion = latestAny ? latestAny.version + 1 : 1;
   const passCode =
     nextVersion === 1
       ? `PASS-${registration.registrationCode}`
@@ -399,41 +399,55 @@ export async function issueOrEnsurePassForRegistration(params: {
     body: pdfBuffer,
   });
 
-  const createdPass = await prisma.$transaction(async (tx) => {
-    // Supersede prior active passes & revoke prior active tokens atomically
-    await tx.pass.updateMany({
-      where: { registrationId: registration.id, status: "ACTIVE" },
-      data: { status: "SUPERSEDED" },
-    });
-    await tx.qrToken.updateMany({
-      where: { registrationId: registration.id, isActive: true },
-      data: { isActive: false, revokedAt: new Date() },
-    });
+  let createdPass;
+  try {
+    createdPass = await prisma.$transaction(async (tx) => {
+      // Supersede prior active passes & revoke prior active tokens atomically
+      await tx.pass.updateMany({
+        where: { registrationId: registration.id, status: "ACTIVE" },
+        data: { status: "SUPERSEDED" },
+      });
+      await tx.qrToken.updateMany({
+        where: { registrationId: registration.id, isActive: true },
+        data: { isActive: false, revokedAt: new Date() },
+      });
 
-    const newPass = await tx.pass.create({
-      data: {
-        passCode,
-        registrationId: registration.id,
-        paymentId: verifiedPayment.id,
-        status: "ACTIVE",
-        entryStatus: existingActive?.entryStatus ?? "NOT_CHECKED_IN",
-        pdfStorageKey: uploaded.key,
-        pdfUrl: uploaded.url,
-        version: nextVersion,
-        qrToken: {
-          create: {
-            token: rawToken,
-            tokenHash,
-            registrationId: registration.id,
-            isActive: true,
+      const newPass = await tx.pass.create({
+        data: {
+          passCode,
+          registrationId: registration.id,
+          paymentId: verifiedPayment.id,
+          status: "ACTIVE",
+          entryStatus: existingActive?.entryStatus ?? latestAny?.entryStatus ?? "NOT_CHECKED_IN",
+          pdfStorageKey: uploaded.key,
+          pdfUrl: uploaded.url,
+          version: nextVersion,
+          qrToken: {
+            create: {
+              token: rawToken,
+              tokenHash,
+              registrationId: registration.id,
+              isActive: true,
+            },
           },
         },
-      },
-      include: { qrToken: true },
-    });
+        include: { qrToken: true },
+      });
 
-    return newPass;
-  }, TX_OPTIONS);
+      return newPass;
+    }, TX_OPTIONS);
+  } catch (err) {
+    const code = err && typeof err === "object" && "code" in err ? String((err as { code?: unknown }).code) : "";
+    if (code === "P2002" && !params.regenerate) {
+      const concurrentActive = await prisma.pass.findFirst({
+        where: { registrationId: registration.id, status: "ACTIVE" },
+        include: { qrToken: true },
+        orderBy: { version: "desc" },
+      });
+      if (concurrentActive) return concurrentActive;
+    }
+    throw err;
+  }
 
   await recordAuditLog({
     actorRole: params.actorRole ?? "SYSTEM",

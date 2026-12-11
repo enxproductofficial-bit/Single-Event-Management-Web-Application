@@ -200,6 +200,25 @@ export default function AdminStudentsPage() {
     await loadData();
   }
 
+  async function handleRestorePaid(row: StudentRow) {
+    const res = await fetch(`/api/admin/students/${row.id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "RESTORE_PAID" }),
+    });
+    const d = await res.json();
+    if (!res.ok) {
+      setToast({ type: "err", msg: d.error || "Failed to restore registration" });
+      return;
+    }
+    setToast({
+      type: "ok",
+      msg: `Restored ${row.registrationCode} to PAID and activated pass ${d.passCode}.`,
+    });
+    setSelected(null);
+    await loadData();
+  }
+
   return (
     <div className="space-y-5">
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
@@ -532,7 +551,17 @@ export default function AdminStudentsPage() {
                   )}
                 </button>
 
-                {selected.latestPayment && (!selected.activePass || selected.status !== "PAID") && (
+                {selected.status === "CANCELLED" && selected.latestPayment?.status === "SUCCESSFUL" && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRestorePaid(selected)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" /> Restore Paid &amp; Issue Pass
+                  </button>
+                )}
+
+                {selected.latestPayment && (!selected.activePass || selected.status !== "PAID") && selected.status !== "CANCELLED" && (
                   <button
                     type="button"
                     onClick={() => void handleSyncPayment(selected)}

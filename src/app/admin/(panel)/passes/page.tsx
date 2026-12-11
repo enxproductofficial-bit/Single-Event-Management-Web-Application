@@ -7,6 +7,7 @@ import { ConfirmDialog, StatusBadge, ToastBanner } from "@/components/admin/Admi
 interface PassRow {
   id: string;
   passCode: string;
+  registrationId: string;
   status: string;
   entryStatus: string;
   version: number;
@@ -14,6 +15,7 @@ interface PassRow {
   payment: { status: string; internalPaymentId: string } | null;
   registration: {
     registrationCode: string;
+    status?: string;
     student: { fullName: string; email: string; mobileNumber: string; photoUrl: string };
     category: { name: string };
   };
@@ -74,6 +76,21 @@ export default function AdminPassesPage() {
       return;
     }
     setToast({ type: "ok", msg: `Regenerated pass: ${d.pass.passCode}` });
+    await loadPasses();
+  }
+
+  async function handleRestorePaidPass(registrationId: string) {
+    const res = await fetch(`/api/admin/students/${registrationId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "RESTORE_PAID" }),
+    });
+    const d = await res.json();
+    if (!res.ok) {
+      setToast({ type: "err", msg: d.error || "Failed to restore pass" });
+      return;
+    }
+    setToast({ type: "ok", msg: `Restored paid pass: ${d.passCode}` });
     await loadPasses();
   }
 
@@ -207,7 +224,7 @@ export default function AdminPassesPage() {
                       <StatusBadge status={p.entryStatus} />
                     </td>
                     <td className="px-4 py-3 text-right space-x-1.5">
-                      {p.status === "ACTIVE" && (
+                      {p.status === "ACTIVE" ? (
                         <>
                           <button
                             type="button"
@@ -237,7 +254,17 @@ export default function AdminPassesPage() {
                             <Ban className="h-3 w-3" /> Cancel
                           </button>
                         </>
-                      )}
+                      ) : p.status === "CANCELLED" &&
+                        p.payment?.status === "SUCCESSFUL" &&
+                        !passes.some((other) => other.registrationId === p.registrationId && other.status === "ACTIVE") ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleRestorePaidPass(p.registrationId)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1 font-semibold text-white hover:bg-emerald-700"
+                        >
+                          <RefreshCw className="h-3 w-3" /> Restore &amp; Re-issue
+                        </button>
+                      ) : null}
                     </td>
                   </tr>
                 ))
