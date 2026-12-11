@@ -22,6 +22,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
+import { SiteFooter } from "@/components/SiteFooter";
 
 export interface PublicEventData {
   id: string;
@@ -684,9 +685,7 @@ export function LandingClient({ event }: { event: PublicEventData | null }) {
         </section>
       </main>
 
-      <footer className="border-t border-slate-200 bg-white py-6 text-center text-xs text-slate-500">
-        Antyodaya 2026 — Shreeyash College of Engineering &amp; Technology • Powered by Enterprenex Solutions Pvt. Ltd.
-      </footer>
+      <SiteFooter />
 
       {/* Instructions Modal */}
       {showInstructions && (
