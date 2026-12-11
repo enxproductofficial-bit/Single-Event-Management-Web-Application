@@ -22,6 +22,7 @@ import {
   getLockedCategorySlugForYear,
   LOCKED_CATEGORY_SLUGS,
 } from "@/lib/category-lock";
+import { loadRazorpayScript, RAZORPAY_UPI_ONLY_CONFIG } from "@/lib/razorpay-checkout";
 
 interface CategoryOption {
   id: string;
@@ -43,17 +44,6 @@ interface EventInfo {
   isRegistrationOpen: boolean;
   registrationDeadline: string;
   categories: CategoryOption[];
-}
-
-function loadRazorpayScript(): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (window.Razorpay) return resolve(true);
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
 }
 
 function RegisterFormInner() {
@@ -242,6 +232,7 @@ function RegisterFormInner() {
         description: `Registration ${orderData.registrationCode}`,
         order_id: orderData.razorpayOrderId,
         prefill: orderData.prefill,
+        config: RAZORPAY_UPI_ONLY_CONFIG,
         theme: { color: "#4F46E5" },
         handler: async (response: {
           razorpay_order_id: string;

@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { DigitalPassCard } from "@/components/PassCard";
+import { loadRazorpayScript, RAZORPAY_UPI_ONLY_CONFIG } from "@/lib/razorpay-checkout";
 
 interface StudentRegistrationData {
   id: string;
@@ -210,17 +211,12 @@ export default function StudentPortalPage() {
       const orderData = await orderRes.json();
       if (!orderRes.ok) throw new Error(orderData.error || "Unable to initiate Razorpay order");
 
-      if (!window.Razorpay) {
-        await new Promise<void>((resolve, reject) => {
-          const s = document.createElement("script");
-          s.src = "https://checkout.razorpay.com/v1/checkout.js";
-          s.onload = () => resolve();
-          s.onerror = () => reject(new Error("Failed to load Razorpay Checkout"));
-          document.body.appendChild(s);
-        });
+      const loaded = await loadRazorpayScript();
+      if (!loaded || !window.Razorpay) {
+        throw new Error("Razorpay Checkout script failed to load. Check internet connection.");
       }
 
-      const rzp = new window.Razorpay!({
+      const rzp = new window.Razorpay({
         key: orderData.keyId,
         amount: orderData.amount,
         currency: orderData.currency,
@@ -228,6 +224,7 @@ export default function StudentPortalPage() {
         description: `Registration ${orderData.registrationCode}`,
         order_id: orderData.razorpayOrderId,
         prefill: orderData.prefill,
+        config: RAZORPAY_UPI_ONLY_CONFIG,
         theme: { color: "#4F46E5" },
         handler: async (resp: {
           razorpay_order_id: string;
