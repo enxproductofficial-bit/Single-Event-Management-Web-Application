@@ -222,6 +222,7 @@ export default function StudentPortalPage() {
         currency: orderData.currency,
         name: orderData.eventName,
         description: `Registration ${orderData.registrationCode}`,
+        image: `${window.location.origin}/images/antyodaya-2026-logo.jpg`,
         order_id: orderData.razorpayOrderId,
         prefill: orderData.prefill,
         config: RAZORPAY_UPI_ONLY_CONFIG,
