@@ -70,12 +70,11 @@ export async function POST(req: NextRequest) {
       throw new Error("CATEGORY_CLOSED");
     }
 
-    if (existingStudent && existingStudent.registrations.length > 0) {
-      const existingReg = existingStudent.registrations[0];
-      if (existingReg.status !== "CANCELLED") {
-        throw new Error("DUPLICATE_REGISTRATION");
-      }
+    const existingReg = existingStudent?.registrations[0] ?? null;
+    if (existingReg && existingReg.status !== "CANCELLED") {
+      throw new Error("DUPLICATE_REGISTRATION");
     }
+    const cancelledReg = existingReg?.status === "CANCELLED" ? existingReg : null;
 
     if (occupiedCount >= category.capacity) {
       throw new Error("CATEGORY_FULL");
@@ -113,6 +112,27 @@ export async function POST(req: NextRequest) {
         : await tx.student.create({
             data: studentPayload,
           });
+
+      if (cancelledReg) {
+        return tx.registration.update({
+          where: { id: cancelledReg.id },
+          data: {
+            categoryId: category.id,
+            status: "CONFIRMED",
+            feeSnapshot: category.feeAmount,
+            currency: "INR",
+            termsAccepted: true,
+            confirmedAt: now,
+            cancelledAt: null,
+            cancellationReason: null,
+          },
+          include: {
+            student: true,
+            category: true,
+            event: true,
+          },
+        });
+      }
 
       return tx.registration.create({
         data: {
@@ -230,6 +250,15 @@ export async function POST(req: NextRequest) {
     console.error("[api/registrations] Error:", err);
     const errCode =
       err && typeof err === "object" && "code" in err ? String((err as { code?: unknown }).code) : undefined;
+    if (errCode === "P2002") {
+      return NextResponse.json(
+        {
+          error:
+            "A student with this email or mobile number is already registered for this event. Sign in via Student Portal to view status or pay.",
+        },
+        { status: 409 }
+      );
+    }
     return NextResponse.json(
       { error: "Failed to submit registration", ...(errCode ? { code: errCode } : {}) },
       { status: 500 }
