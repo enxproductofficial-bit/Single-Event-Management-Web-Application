@@ -97,16 +97,21 @@ function CountdownTimer({ targetIso }: { targetIso: string }) {
   ];
 
   return (
-    <div className="mt-6 flex flex-wrap gap-3">
-      {boxes.map((b) => (
-        <div
-          key={b.label}
-          className="min-w-[68px] rounded-xl border border-white/20 bg-slate-950/75 px-3.5 py-2.5 text-center backdrop-blur-md shadow-inner"
-        >
-          <p className="font-mono text-2xl font-extrabold tracking-tight text-white">{b.value}</p>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-purple-200">{b.label}</p>
-        </div>
-      ))}
+    <div className="mt-6">
+      <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-sky-300">
+        Registration Closes In
+      </p>
+      <div className="flex flex-wrap gap-3">
+        {boxes.map((b) => (
+          <div
+            key={b.label}
+            className="min-w-[68px] rounded-xl border border-white/20 bg-slate-950/75 px-3.5 py-2.5 text-center backdrop-blur-md shadow-inner"
+          >
+            <p className="font-mono text-2xl font-extrabold tracking-tight text-white">{b.value}</p>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-purple-200">{b.label}</p>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -222,7 +227,7 @@ export function LandingClient({ event }: { event: PublicEventData | null }) {
               </p>
 
               {/* Countdown Timer */}
-              <CountdownTimer targetIso={event.eventDate} />
+              <CountdownTimer targetIso={event.registrationDeadline} />
 
               {/* Hero CTAs */}
               <div className="mt-7 flex flex-wrap gap-3">
