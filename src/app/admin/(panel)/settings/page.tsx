@@ -41,6 +41,14 @@ interface EventSettingsForm {
   };
 }
 
+function toLocalDateTimeInput(iso?: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export default function AdminSettingsPage() {
   const [form, setForm] = useState<EventSettingsForm | null>(null);
   const [saving, setSaving] = useState(false);
@@ -60,8 +68,8 @@ export default function AdminSettingsPage() {
           tagline: ev.tagline || "",
           logoUrl: ev.logoUrl || "",
           bannerUrl: ev.bannerUrl || "",
-          eventDate: ev.eventDate?.slice(0, 16) || "",
-          registrationDeadline: ev.registrationDeadline?.slice(0, 16) || "",
+          eventDate: toLocalDateTimeInput(ev.eventDate),
+          registrationDeadline: toLocalDateTimeInput(ev.registrationDeadline),
           instructions: ev.instructions || {
             reportingTime: "",
             entryTiming: "",
