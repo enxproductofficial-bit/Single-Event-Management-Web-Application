@@ -3,6 +3,7 @@ import { prisma, TX_OPTIONS } from "@/lib/prisma";
 import { createRegistrationSchema } from "@/lib/validators";
 import { getClientIp, setSessionCookie, signSessionToken } from "@/lib/auth";
 import { recordAuditLog } from "@/lib/audit";
+import { runInBackground } from "@/lib/background";
 import { isCategoryAllowedForAcademicYear } from "@/lib/category-lock";
 import { sendEmailNotification } from "@/lib/notifications";
 
@@ -154,23 +155,23 @@ export async function POST(req: NextRequest) {
       });
     }, TX_OPTIONS);
 
-    await recordAuditLog({
-      actorRole: "STUDENT",
-      actorId: created.studentId,
-      actorEmail: created.student.email,
-      action: "REGISTRATION_CREATED",
-      entityType: "Registration",
-      entityId: created.id,
-      details: {
-        registrationCode: created.registrationCode,
-        category: created.category.name,
-        feeSnapshot: Number(created.feeSnapshot),
-      },
-      ipAddress: ip,
-    });
+    await runInBackground(`reg-${created.registrationCode}`, async () => {
+      await recordAuditLog({
+        actorRole: "STUDENT",
+        actorId: created.studentId,
+        actorEmail: created.student.email,
+        action: "REGISTRATION_CREATED",
+        entityType: "Registration",
+        entityId: created.id,
+        details: {
+          registrationCode: created.registrationCode,
+          category: created.category.name,
+          feeSnapshot: Number(created.feeSnapshot),
+        },
+        ipAddress: ip,
+      });
 
-    if (created.event.emailEnabled) {
-      try {
+      if (created.event.emailEnabled) {
         await sendEmailNotification({
           registrationId: created.id,
           toEmail: created.student.email,
@@ -179,10 +180,8 @@ export async function POST(req: NextRequest) {
           text: `Hi ${created.student.fullName}, your registration ${created.registrationCode} for ${created.category.name} (Fee: INR ${Number(created.feeSnapshot)}) is confirmed. Complete payment to generate your digital QR pass.`,
           html: `<p>Hi <strong>${created.student.fullName}</strong>,</p><p>Your registration <strong>${created.registrationCode}</strong> under <strong>${created.category.name}</strong> (INR ${Number(created.feeSnapshot)}) is confirmed. Complete online payment to unlock your digital QR pass.</p>`,
         });
-      } catch (notifyErr) {
-        console.error("[api/registrations] Notification skipped after registration:", notifyErr);
       }
-    }
+    });
 
     const sessionUser = {
       sub: created.student.id,

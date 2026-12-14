@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma, TX_OPTIONS } from "@/lib/prisma";
 import { verifyRazorpayWebhookSignature } from "@/lib/razorpay";
 import { recordAuditLog } from "@/lib/audit";
+import { runInBackground } from "@/lib/background";
 import { issueOrEnsurePassForRegistration } from "@/lib/pass-generator";
 import { sendEmailNotification } from "@/lib/notifications";
 
@@ -128,12 +129,14 @@ export async function POST(req: NextRequest) {
           actorRole: "RAZORPAY_WEBHOOK",
         });
 
-        await recordAuditLog({
-          actorRole: "RAZORPAY_WEBHOOK",
-          action: "WEBHOOK_PAYMENT_CAPTURED",
-          entityType: "Payment",
-          entityId: payment.id,
-          details: { eventId, orderId: paymentEntity.order_id, razorpayPaymentId: paymentEntity.id },
+        await runInBackground(`webhook-captured-${eventId}`, async () => {
+          await recordAuditLog({
+            actorRole: "RAZORPAY_WEBHOOK",
+            action: "WEBHOOK_PAYMENT_CAPTURED",
+            entityType: "Payment",
+            entityId: payment.id,
+            details: { eventId, orderId: paymentEntity.order_id, razorpayPaymentId: paymentEntity.id },
+          });
         });
       }
     } else if (eventType === "payment.failed" && paymentEntity?.order_id) {
@@ -156,13 +159,15 @@ export async function POST(req: NextRequest) {
         });
 
         if (payment.registration.event.emailEnabled) {
-          await sendEmailNotification({
-            registrationId: payment.registrationId,
-            toEmail: payment.registration.student.email,
-            eventType: "PAYMENT_FAILURE",
-            subject: `Payment Failed (${payment.registration.registrationCode}) — ${payment.registration.event.name}`,
-            text: `Your payment attempt for ${payment.registration.registrationCode} failed. You can retry payment from the Student Portal.`,
-            html: `<p>Hi <strong>${payment.registration.student.fullName}</strong>,</p><p>Your payment attempt for registration <strong>${payment.registration.registrationCode}</strong> did not succeed. Please retry from the Student Portal.</p>`,
+          await runInBackground(`webhook-failed-${eventId}`, async () => {
+            await sendEmailNotification({
+              registrationId: payment.registrationId,
+              toEmail: payment.registration.student.email,
+              eventType: "PAYMENT_FAILURE",
+              subject: `Payment Failed (${payment.registration.registrationCode}) — ${payment.registration.event.name}`,
+              text: `Your payment attempt for ${payment.registration.registrationCode} failed. You can retry payment from the Student Portal.`,
+              html: `<p>Hi <strong>${payment.registration.student.fullName}</strong>,</p><p>Your payment attempt for registration <strong>${payment.registration.registrationCode}</strong> did not succeed. Please retry from the Student Portal.</p>`,
+            });
           });
         }
       }

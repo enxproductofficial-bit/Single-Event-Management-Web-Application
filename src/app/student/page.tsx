@@ -15,7 +15,11 @@ import {
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { DigitalPassCard } from "@/components/PassCard";
-import { loadRazorpayScript, RAZORPAY_UPI_ONLY_CONFIG } from "@/lib/razorpay-checkout";
+import {
+  loadRazorpayScript,
+  RAZORPAY_UPI_ONLY_CONFIG,
+  syncPaymentWithRetry,
+} from "@/lib/razorpay-checkout";
 
 interface StudentRegistrationData {
   id: string;
@@ -124,6 +128,7 @@ export default function StudentPortalPage() {
   }
 
   useEffect(() => {
+    void loadRazorpayScript();
     let active = true;
     (async () => {
       try {
@@ -203,15 +208,16 @@ export default function StudentPortalPage() {
     if (!registration) return;
     setError("");
     try {
-      const orderRes = await fetch("/api/payments/create-order", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ registrationId: registration.id }),
-      });
+      const [orderRes, loaded] = await Promise.all([
+        fetch("/api/payments/create-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ registrationId: registration.id }),
+        }),
+        loadRazorpayScript(),
+      ]);
       const orderData = await orderRes.json();
       if (!orderRes.ok) throw new Error(orderData.error || "Unable to initiate Razorpay order");
-
-      const loaded = await loadRazorpayScript();
       if (!loaded || !window.Razorpay) {
         throw new Error("Razorpay Checkout script failed to load. Check internet connection.");
       }
@@ -248,17 +254,23 @@ export default function StudentPortalPage() {
             return;
           }
           setInfo("Payment verified and digital pass generated!");
-          await loadCurrentRegistration();
+          if (vData.activePass) {
+            setRegistration((prev) =>
+              prev ? { ...prev, status: "PAID", activePass: vData.activePass } : prev
+            );
+          } else {
+            await loadCurrentRegistration();
+          }
         },
         modal: {
           ondismiss: async () => {
-            await handleSyncPayment(false);
+            await handleSyncPayment(false, undefined, [500, 2500, 4000]);
           },
         },
       });
       rzp.on?.("payment.failed", async (resp: unknown) => {
         const errResp = resp as { error?: { description?: string } };
-        await handleSyncPayment(false, errResp?.error?.description);
+        await handleSyncPayment(false, errResp?.error?.description, [500, 2500]);
       });
       rzp.open();
     } catch (err) {
@@ -266,22 +278,29 @@ export default function StudentPortalPage() {
     }
   }
 
-  async function handleSyncPayment(showNotFoundMsg = true, fallbackError?: string) {
+  async function handleSyncPayment(
+    showNotFoundMsg = true,
+    fallbackError?: string,
+    delaysMs?: number[]
+  ) {
     if (!registration) return;
     setError("");
     try {
-      const res = await fetch("/api/payments/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ registrationId: registration.id }),
+      const data = await syncPaymentWithRetry(registration.id, {
+        delaysMs: delaysMs ?? [0],
       });
-      const data = await res.json();
-      if (res.ok && data.status === "SUCCESSFUL") {
+      if (data.ok && data.status === "SUCCESSFUL") {
         setInfo(`Payment verified and digital pass ${data.passCode} is ready!`);
-        await loadCurrentRegistration();
+        if (data.activePass) {
+          setRegistration((prev) =>
+            prev ? { ...prev, status: "PAID", activePass: data.activePass! } : prev
+          );
+        } else {
+          await loadCurrentRegistration();
+        }
         return;
       }
-      if (res.ok && data.status === "FAILED") {
+      if (data.ok && data.status === "FAILED") {
         setError(data.failureReason || fallbackError || "Payment failed at Razorpay.");
         await loadCurrentRegistration();
         return;

@@ -4,7 +4,8 @@ import { verifyPaymentSchema } from "@/lib/validators";
 import { getClientIp, requireRole } from "@/lib/auth";
 import { getRazorpayClient, isRazorpayConfigured, verifyRazorpayPaymentSignature } from "@/lib/razorpay";
 import { recordAuditLog } from "@/lib/audit";
-import { issueOrEnsurePassForRegistration } from "@/lib/pass-generator";
+import { runInBackground } from "@/lib/background";
+import { formatPassForClient, issueOrEnsurePassForRegistration } from "@/lib/pass-generator";
 import { sendEmailNotification, sendWhatsAppNotification } from "@/lib/notifications";
 
 export async function POST(req: NextRequest) {
@@ -57,7 +58,14 @@ export async function POST(req: NextRequest) {
         actorId: auth.session.sub,
         actorEmail: auth.session.email,
       });
-      return NextResponse.json({ verified: true, paymentId: payment.id, passId: pass.id, passCode: pass.passCode });
+      const activePass = await formatPassForClient(pass);
+      return NextResponse.json({
+        verified: true,
+        paymentId: payment.id,
+        passId: pass.id,
+        passCode: pass.passCode,
+        activePass,
+      });
     }
 
     const validSignature = verifyRazorpayPaymentSignature({
@@ -127,21 +135,6 @@ export async function POST(req: NextRequest) {
       return p;
     }, TX_OPTIONS);
 
-    await recordAuditLog({
-      actorRole: auth.session.role,
-      actorId: auth.session.sub,
-      actorEmail: auth.session.email,
-      action: verifiedViaApiFallback ? "PAYMENT_VERIFIED_API_FALLBACK" : "PAYMENT_VERIFIED",
-      entityType: "Payment",
-      entityId: updatedPayment.id,
-      details: {
-        razorpayOrderId,
-        razorpayPaymentId,
-        amount: Number(updatedPayment.amount),
-      },
-      ipAddress: ip,
-    });
-
     const pass = await issueOrEnsurePassForRegistration({
       registrationId: payment.registrationId,
       paymentId: updatedPayment.id,
@@ -149,24 +142,42 @@ export async function POST(req: NextRequest) {
       actorId: auth.session.sub,
       actorEmail: auth.session.email,
     });
+    const activePass = await formatPassForClient(pass);
 
-    if (payment.registration.event.emailEnabled) {
-      await sendEmailNotification({
-        registrationId: payment.registrationId,
-        toEmail: payment.registration.student.email,
-        eventType: "PAYMENT_SUCCESS",
-        subject: `Payment Receipt (${updatedPayment.internalPaymentId}) — ${payment.registration.event.name}`,
-        text: `Payment of INR ${Number(updatedPayment.amount)} for ${payment.registration.registrationCode} was verified. Pass ID: ${pass.passCode}.`,
-        html: `<p>Hi <strong>${payment.registration.student.fullName}</strong>,</p><p>Your payment of <strong>INR ${Number(updatedPayment.amount)}</strong> (${updatedPayment.internalPaymentId}) has been verified. Your pass <strong>${pass.passCode}</strong> is active.</p>`,
+    await runInBackground(`verify-${updatedPayment.internalPaymentId}`, async () => {
+      await recordAuditLog({
+        actorRole: auth.session.role,
+        actorId: auth.session.sub,
+        actorEmail: auth.session.email,
+        action: verifiedViaApiFallback ? "PAYMENT_VERIFIED_API_FALLBACK" : "PAYMENT_VERIFIED",
+        entityType: "Payment",
+        entityId: updatedPayment.id,
+        details: {
+          razorpayOrderId,
+          razorpayPaymentId,
+          amount: Number(updatedPayment.amount),
+        },
+        ipAddress: ip,
       });
-    }
 
-    await sendWhatsAppNotification({
-      registrationId: payment.registrationId,
-      toPhone: payment.registration.student.mobileNumber,
-      eventType: "PAYMENT_SUCCESS",
-      message: `Payment of INR ${Number(updatedPayment.amount)} confirmed for ${payment.registration.registrationCode}. Pass ${pass.passCode} is ready.`,
-      eventWhatsAppEnabled: payment.registration.event.whatsappEnabled,
+      if (payment.registration.event.emailEnabled) {
+        await sendEmailNotification({
+          registrationId: payment.registrationId,
+          toEmail: payment.registration.student.email,
+          eventType: "PAYMENT_SUCCESS",
+          subject: `Payment Receipt (${updatedPayment.internalPaymentId}) — ${payment.registration.event.name}`,
+          text: `Payment of INR ${Number(updatedPayment.amount)} for ${payment.registration.registrationCode} was verified. Pass ID: ${pass.passCode}.`,
+          html: `<p>Hi <strong>${payment.registration.student.fullName}</strong>,</p><p>Your payment of <strong>INR ${Number(updatedPayment.amount)}</strong> (${updatedPayment.internalPaymentId}) has been verified. Your pass <strong>${pass.passCode}</strong> is active.</p>`,
+        });
+      }
+
+      await sendWhatsAppNotification({
+        registrationId: payment.registrationId,
+        toPhone: payment.registration.student.mobileNumber,
+        eventType: "PAYMENT_SUCCESS",
+        message: `Payment of INR ${Number(updatedPayment.amount)} confirmed for ${payment.registration.registrationCode}. Pass ${pass.passCode} is ready.`,
+        eventWhatsAppEnabled: payment.registration.event.whatsappEnabled,
+      });
     });
 
     return NextResponse.json({
@@ -174,6 +185,7 @@ export async function POST(req: NextRequest) {
       paymentId: updatedPayment.id,
       passId: pass.id,
       passCode: pass.passCode,
+      activePass,
     });
   } catch (err) {
     console.error("[api/payments/verify] Error:", err);

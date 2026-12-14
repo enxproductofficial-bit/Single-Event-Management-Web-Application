@@ -4,7 +4,8 @@ import { prisma, TX_OPTIONS } from "@/lib/prisma";
 import { getClientIp, requireRole } from "@/lib/auth";
 import { getRazorpayClient, isRazorpayConfigured } from "@/lib/razorpay";
 import { recordAuditLog } from "@/lib/audit";
-import { issueOrEnsurePassForRegistration } from "@/lib/pass-generator";
+import { runInBackground } from "@/lib/background";
+import { formatPassForClient, issueOrEnsurePassForRegistration } from "@/lib/pass-generator";
 import { sendEmailNotification, sendWhatsAppNotification } from "@/lib/notifications";
 
 const syncSchema = z.object({
@@ -64,12 +65,14 @@ export async function POST(req: NextRequest) {
         actorId: auth.session.sub,
         actorEmail: auth.session.email,
       });
+      const activePass = await formatPassForClient(pass);
       return NextResponse.json({
         synced: true,
         status: "SUCCESSFUL",
         paymentId: payment.id,
         passId: pass.id,
         passCode: pass.passCode,
+        activePass,
       });
     }
 
@@ -104,21 +107,6 @@ export async function POST(req: NextRequest) {
         return p;
       }, TX_OPTIONS);
 
-      await recordAuditLog({
-        actorRole: auth.session.role,
-        actorId: auth.session.sub,
-        actorEmail: auth.session.email,
-        action: "PAYMENT_VERIFIED_SYNC",
-        entityType: "Payment",
-        entityId: updatedPayment.id,
-        details: {
-          razorpayOrderId: payment.razorpayOrderId,
-          razorpayPaymentId: captured.id,
-          amount: Number(updatedPayment.amount),
-        },
-        ipAddress: ip,
-      });
-
       const pass = await issueOrEnsurePassForRegistration({
         registrationId: payment.registrationId,
         paymentId: updatedPayment.id,
@@ -126,24 +114,42 @@ export async function POST(req: NextRequest) {
         actorId: auth.session.sub,
         actorEmail: auth.session.email,
       });
+      const activePass = await formatPassForClient(pass);
 
-      if (payment.registration.event.emailEnabled) {
-        await sendEmailNotification({
-          registrationId: payment.registrationId,
-          toEmail: payment.registration.student.email,
-          eventType: "PAYMENT_SUCCESS",
-          subject: `Payment Receipt (${updatedPayment.internalPaymentId}) — ${payment.registration.event.name}`,
-          text: `Payment of INR ${Number(updatedPayment.amount)} for ${payment.registration.registrationCode} was verified. Pass ID: ${pass.passCode}.`,
-          html: `<p>Hi <strong>${payment.registration.student.fullName}</strong>,</p><p>Your payment of <strong>INR ${Number(updatedPayment.amount)}</strong> (${updatedPayment.internalPaymentId}) has been verified. Your pass <strong>${pass.passCode}</strong> is active.</p>`,
+      await runInBackground(`sync-${updatedPayment.internalPaymentId}`, async () => {
+        await recordAuditLog({
+          actorRole: auth.session.role,
+          actorId: auth.session.sub,
+          actorEmail: auth.session.email,
+          action: "PAYMENT_VERIFIED_SYNC",
+          entityType: "Payment",
+          entityId: updatedPayment.id,
+          details: {
+            razorpayOrderId: payment.razorpayOrderId,
+            razorpayPaymentId: captured.id,
+            amount: Number(updatedPayment.amount),
+          },
+          ipAddress: ip,
         });
-      }
 
-      await sendWhatsAppNotification({
-        registrationId: payment.registrationId,
-        toPhone: payment.registration.student.mobileNumber,
-        eventType: "PAYMENT_SUCCESS",
-        message: `Payment of INR ${Number(updatedPayment.amount)} confirmed for ${payment.registration.registrationCode}. Pass ${pass.passCode} is ready.`,
-        eventWhatsAppEnabled: payment.registration.event.whatsappEnabled,
+        if (payment.registration.event.emailEnabled) {
+          await sendEmailNotification({
+            registrationId: payment.registrationId,
+            toEmail: payment.registration.student.email,
+            eventType: "PAYMENT_SUCCESS",
+            subject: `Payment Receipt (${updatedPayment.internalPaymentId}) — ${payment.registration.event.name}`,
+            text: `Payment of INR ${Number(updatedPayment.amount)} for ${payment.registration.registrationCode} was verified. Pass ID: ${pass.passCode}.`,
+            html: `<p>Hi <strong>${payment.registration.student.fullName}</strong>,</p><p>Your payment of <strong>INR ${Number(updatedPayment.amount)}</strong> (${updatedPayment.internalPaymentId}) has been verified. Your pass <strong>${pass.passCode}</strong> is active.</p>`,
+          });
+        }
+
+        await sendWhatsAppNotification({
+          registrationId: payment.registrationId,
+          toPhone: payment.registration.student.mobileNumber,
+          eventType: "PAYMENT_SUCCESS",
+          message: `Payment of INR ${Number(updatedPayment.amount)} confirmed for ${payment.registration.registrationCode}. Pass ${pass.passCode} is ready.`,
+          eventWhatsAppEnabled: payment.registration.event.whatsappEnabled,
+        });
       });
 
       return NextResponse.json({
@@ -152,12 +158,23 @@ export async function POST(req: NextRequest) {
         paymentId: updatedPayment.id,
         passId: pass.id,
         passCode: pass.passCode,
+        activePass,
       });
     }
 
-    const latestFailed = items
-      .filter((item) => item.status === "failed")
-      .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0))[0];
+    const sortedAttempts = [...items].sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0));
+    const latestAttempt = sortedAttempts[0];
+
+    if (latestAttempt && (latestAttempt.status === "created" || latestAttempt.status === "authorized")) {
+      return NextResponse.json({
+        synced: true,
+        status: "PENDING",
+        inProgress: true,
+        message: "UPI confirmation is still in progress with Razorpay. Checking automatically...",
+      });
+    }
+
+    const latestFailed = sortedAttempts.find((item) => item.status === "failed");
 
     if (latestFailed) {
       const reason =

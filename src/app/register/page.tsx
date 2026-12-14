@@ -22,7 +22,12 @@ import {
   getLockedCategorySlugForYear,
   LOCKED_CATEGORY_SLUGS,
 } from "@/lib/category-lock";
-import { loadRazorpayScript, RAZORPAY_UPI_ONLY_CONFIG } from "@/lib/razorpay-checkout";
+import {
+  loadRazorpayScript,
+  RAZORPAY_UPI_ONLY_CONFIG,
+  syncPaymentWithRetry,
+  type SyncedActivePass,
+} from "@/lib/razorpay-checkout";
 
 interface CategoryOption {
   id: string;
@@ -40,6 +45,9 @@ interface EventInfo {
   id: string;
   name: string;
   logoUrl: string | null;
+  eventDate: string;
+  venue: string;
+  instructions?: DigitalPassProps["event"]["instructions"];
   termsAndConditions: string;
   isRegistrationOpen: boolean;
   registrationDeadline: string;
@@ -57,6 +65,7 @@ function RegisterFormInner() {
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [statusMessage, setStatusMessage] = useState("");
   const [issuedPassProps, setIssuedPassProps] = useState<DigitalPassProps | null>(null);
 
   const [createdReg, setCreatedReg] = useState<{
@@ -88,6 +97,7 @@ function RegisterFormInner() {
   });
 
   useEffect(() => {
+    void loadRazorpayScript();
     fetch("/api/events/active")
       .then((r) => r.json())
       .then((data) => {
@@ -204,26 +214,108 @@ function RegisterFormInner() {
     }
   }
 
-  async function handleStartRazorpayPayment() {
+  function applyPassToView(activePass?: SyncedActivePass | null): boolean {
+    if (!activePass || !createdReg || !event) return false;
+    setIssuedPassProps({
+      pass: activePass,
+      registrationCode: createdReg.registrationCode,
+      categoryName: createdReg.category.name,
+      event: {
+        name: event.name,
+        logoUrl: event.logoUrl,
+        eventDate: event.eventDate,
+        venue: event.venue,
+        instructions: event.instructions ?? null,
+      },
+      student: {
+        fullName: form.fullName,
+        photoUrl: form.photoUrl,
+        mobileNumber: form.mobileNumber,
+        collegeName: form.collegeName,
+        department: form.department,
+        className: form.className,
+        academicYear: form.academicYear,
+      },
+    });
+    setStep(6);
+    return true;
+  }
+
+  async function revealPassAfterSuccess(activePass?: SyncedActivePass | null) {
+    if (applyPassToView(activePass)) return;
+    if (!createdReg) return;
+    const regDetailRes = await fetch(`/api/registrations/${createdReg.id}`);
+    const regDetailData = await regDetailRes.json();
+    if (regDetailRes.ok && regDetailData.registration?.activePass) {
+      const reg = regDetailData.registration;
+      setIssuedPassProps({
+        pass: reg.activePass,
+        registrationCode: reg.registrationCode,
+        categoryName: reg.category.name,
+        event: reg.event,
+        student: reg.student,
+      });
+      setStep(6);
+    }
+  }
+
+  async function handleCheckPendingStatus(delaysMs?: number[]) {
     if (!createdReg) return;
     setError("");
     setPaying(true);
+    setStatusMessage("Checking UPI payment confirmation with Razorpay...");
     try {
-      const orderRes = await fetch("/api/payments/create-order", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ registrationId: createdReg.id }),
+      const syncData = await syncPaymentWithRetry(createdReg.id, {
+        delaysMs,
+        onAttempt: (attempt, total) => {
+          setStatusMessage(
+            attempt === 1
+              ? "Confirming UPI payment with Razorpay..."
+              : `Confirming UPI payment with Razorpay (attempt ${attempt}/${total})...`
+          );
+        },
       });
+
+      if (syncData.ok && syncData.status === "SUCCESSFUL") {
+        await revealPassAfterSuccess(syncData.activePass);
+      } else if (syncData.ok && syncData.status === "FAILED" && syncData.failureReason) {
+        setError(syncData.failureReason);
+      } else if (syncData.inProgress || syncData.status === "PENDING") {
+        setError(
+          "Your UPI payment is still pending confirmation at the bank. Wait a few seconds and click \"Already Paid? Check Status\"."
+        );
+      } else if (delaysMs?.length === 1) {
+        setError("No completed payment received yet. Click Pay Now to pay via UPI.");
+      }
+    } finally {
+      setStatusMessage("");
+      setPaying(false);
+    }
+  }
+
+  async function handleStartRazorpayPayment() {
+    if (!createdReg) return;
+    setError("");
+    setStatusMessage("Preparing Razorpay UPI checkout...");
+    setPaying(true);
+    try {
+      const [orderRes, loaded] = await Promise.all([
+        fetch("/api/payments/create-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ registrationId: createdReg.id }),
+        }),
+        loadRazorpayScript(),
+      ]);
       const orderData = await orderRes.json();
       if (!orderRes.ok) {
         throw new Error(orderData.error || "Failed to initialize payment");
       }
-
-      const loaded = await loadRazorpayScript();
       if (!loaded || !window.Razorpay) {
         throw new Error("Razorpay Checkout script failed to load. Check internet connection.");
       }
 
+      setStatusMessage("");
       const rzp = new window.Razorpay({
         key: orderData.keyId,
         amount: orderData.amount,
@@ -240,6 +332,7 @@ function RegisterFormInner() {
           razorpay_payment_id: string;
           razorpay_signature: string;
         }) => {
+          setStatusMessage("Verifying payment & issuing your QR pass...");
           const verifyRes = await fetch("/api/payments/verify", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -252,56 +345,18 @@ function RegisterFormInner() {
           });
           const verifyData = await verifyRes.json();
           if (!verifyRes.ok) {
+            setStatusMessage("");
             setError(verifyData.error || "Payment verification failed");
             setPaying(false);
             return;
           }
-          const regDetailRes = await fetch(`/api/registrations/${createdReg.id}`);
-          const regDetailData = await regDetailRes.json();
-          if (regDetailRes.ok && regDetailData.registration?.activePass) {
-            const reg = regDetailData.registration;
-            setIssuedPassProps({
-              pass: reg.activePass,
-              registrationCode: reg.registrationCode,
-              categoryName: reg.category.name,
-              event: reg.event,
-              student: reg.student,
-            });
-            setStep(6);
-          }
+          await revealPassAfterSuccess(verifyData.activePass);
+          setStatusMessage("");
           setPaying(false);
         },
         modal: {
           ondismiss: async () => {
-            try {
-              const syncRes = await fetch("/api/payments/sync", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ registrationId: createdReg.id }),
-              });
-              const syncData = await syncRes.json();
-              if (syncRes.ok && syncData.status === "SUCCESSFUL") {
-                const regDetailRes = await fetch(`/api/registrations/${createdReg.id}`);
-                const regDetailData = await regDetailRes.json();
-                if (regDetailRes.ok && regDetailData.registration?.activePass) {
-                  const reg = regDetailData.registration;
-                  setIssuedPassProps({
-                    pass: reg.activePass,
-                    registrationCode: reg.registrationCode,
-                    categoryName: reg.category.name,
-                    event: reg.event,
-                    student: reg.student,
-                  });
-                  setStep(6);
-                }
-              } else if (syncRes.ok && syncData.status === "FAILED" && syncData.failureReason) {
-                setError(syncData.failureReason);
-              }
-            } catch {
-              // ignore sync failure on dismiss
-            } finally {
-              setPaying(false);
-            }
+            await handleCheckPendingStatus([500, 2500, 4000, 5000]);
           },
         },
       });
@@ -309,22 +364,27 @@ function RegisterFormInner() {
       rzp.on?.("payment.failed", async (resp: unknown) => {
         const errResp = resp as { error?: { description?: string } };
         const fallbackMsg = errResp?.error?.description || "Payment failed at Razorpay. Please try again.";
+        setStatusMessage("Checking UPI payment confirmation...");
         try {
-          const syncRes = await fetch("/api/payments/sync", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ registrationId: createdReg.id }),
+          const syncData = await syncPaymentWithRetry(createdReg.id, {
+            delaysMs: [500, 2500, 4000],
           });
-          const syncData = await syncRes.json();
+          if (syncData.ok && syncData.status === "SUCCESSFUL") {
+            await revealPassAfterSuccess(syncData.activePass);
+            return;
+          }
           setError(syncData.failureReason || fallbackMsg);
         } catch {
           setError(fallbackMsg);
+        } finally {
+          setStatusMessage("");
+          setPaying(false);
         }
-        setPaying(false);
       });
 
       rzp.open();
     } catch (err) {
+      setStatusMessage("");
       setError(err instanceof Error ? err.message : "Unable to start Razorpay checkout");
       setPaying(false);
     }
@@ -808,6 +868,12 @@ function RegisterFormInner() {
                   </p>
                 </div>
 
+                {statusMessage && (
+                  <div className="mx-auto max-w-md rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-semibold text-blue-800">
+                    {statusMessage}
+                  </div>
+                )}
+
                 <div className="flex flex-wrap justify-center gap-3 pt-2">
                   <button
                     type="button"
@@ -821,6 +887,14 @@ function RegisterFormInner() {
                       <CreditCard className="h-4 w-4" />
                     )}
                     Pay Now via Razorpay
+                  </button>
+                  <button
+                    type="button"
+                    disabled={paying}
+                    onClick={() => void handleCheckPendingStatus([0])}
+                    className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Already Paid? Check Status
                   </button>
                 </div>
               </div>

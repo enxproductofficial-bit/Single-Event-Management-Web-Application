@@ -6,6 +6,7 @@ import PDFDocument from "pdfkit";
 import { prisma, TX_OPTIONS } from "@/lib/prisma";
 import { readObject, uploadObject } from "@/lib/storage";
 import { recordAuditLog } from "@/lib/audit";
+import { runInBackground } from "@/lib/background";
 import { sendEmailNotification, sendWhatsAppNotification } from "@/lib/notifications";
 
 export function buildVerifyUrl(token: string): string {
@@ -310,10 +311,41 @@ export async function renderPassPdfBuffer(params: {
   });
 }
 
+export async function formatPassForClient(pass: {
+  id: string;
+  passCode: string;
+  status: string;
+  entryStatus: string;
+  version: number;
+  pdfUrl: string | null;
+  generatedAt: Date;
+  checkedInAt: Date | null;
+  checkedInGate: string | null;
+  qrToken?: { token: string } | null;
+}) {
+  const qrDataUrl =
+    pass.qrToken && pass.status === "ACTIVE"
+      ? await generateQrCodeDataUrl(buildVerifyUrl(pass.qrToken.token))
+      : null;
+  return {
+    id: pass.id,
+    passCode: pass.passCode,
+    status: pass.status,
+    entryStatus: pass.entryStatus,
+    version: pass.version,
+    pdfUrl: pass.pdfUrl,
+    generatedAt: pass.generatedAt,
+    checkedInAt: pass.checkedInAt,
+    checkedInGate: pass.checkedInGate,
+    qrDataUrl,
+  };
+}
+
 export async function issueOrEnsurePassForRegistration(params: {
   registrationId: string;
   paymentId?: string | null;
   regenerate?: boolean;
+  deferArtifacts?: boolean;
   actorRole?: "SUPER_ADMIN" | "EVENT_STAFF" | "SYSTEM" | "RAZORPAY_WEBHOOK" | "STUDENT";
   actorId?: string | null;
   actorEmail?: string | null;
@@ -373,8 +405,8 @@ export async function issueOrEnsurePassForRegistration(params: {
       ? `PASS-${registration.registrationCode}`
       : `PASS-${registration.registrationCode}-V${nextVersion}`;
 
-  // Render print-ready front & back PDF
-  const pdfBuffer = await renderPassPdfBuffer({
+  const deferArtifacts = params.deferArtifacts ?? !params.regenerate;
+  const pdfParams = {
     passCode,
     registrationCode: registration.registrationCode,
     verifyUrl,
@@ -390,14 +422,18 @@ export async function issueOrEnsurePassForRegistration(params: {
     categoryName: registration.category.name,
     studentPhotoKey: registration.student.photoKey,
     instructions: registration.event.instructions,
-  });
+  };
 
-  const uploaded = await uploadObject({
-    folder: "passes",
-    filenameHint: `${passCode}.pdf`,
-    contentType: "application/pdf",
-    body: pdfBuffer,
-  });
+  let uploaded: { key: string; url: string } | null = null;
+  if (!deferArtifacts) {
+    const pdfBuffer = await renderPassPdfBuffer(pdfParams);
+    uploaded = await uploadObject({
+      folder: "passes",
+      filenameHint: `${passCode}.pdf`,
+      contentType: "application/pdf",
+      body: pdfBuffer,
+    });
+  }
 
   let createdPass;
   try {
@@ -419,8 +455,8 @@ export async function issueOrEnsurePassForRegistration(params: {
           paymentId: verifiedPayment.id,
           status: "ACTIVE",
           entryStatus: existingActive?.entryStatus ?? latestAny?.entryStatus ?? "NOT_CHECKED_IN",
-          pdfStorageKey: uploaded.key,
-          pdfUrl: uploaded.url,
+          pdfStorageKey: uploaded?.key ?? null,
+          pdfUrl: uploaded?.url ?? null,
           version: nextVersion,
           qrToken: {
             create: {
@@ -449,43 +485,58 @@ export async function issueOrEnsurePassForRegistration(params: {
     throw err;
   }
 
-  await recordAuditLog({
-    actorRole: params.actorRole ?? "SYSTEM",
-    actorId: params.actorId ?? null,
-    actorEmail: params.actorEmail ?? null,
-    action: params.regenerate ? "PASS_REGENERATED" : "PASS_GENERATED",
-    entityType: "Pass",
-    entityId: createdPass.id,
-    details: {
-      passCode: createdPass.passCode,
-      registrationId: registration.id,
-      registrationCode: registration.registrationCode,
-      version: nextVersion,
-    },
-  });
+  await runInBackground(`pass-${passCode}`, async () => {
+    if (deferArtifacts) {
+      const pdfBuffer = await renderPassPdfBuffer(pdfParams);
+      const stored = await uploadObject({
+        folder: "passes",
+        filenameHint: `${passCode}.pdf`,
+        contentType: "application/pdf",
+        body: pdfBuffer,
+      });
+      await prisma.pass.update({
+        where: { id: createdPass.id },
+        data: { pdfStorageKey: stored.key, pdfUrl: stored.url },
+      });
+    }
 
-  // Dispatch Email & Optional WhatsApp notifications asynchronously without blocking return
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(/\/+$/, "");
-  const passPageUrl = `${appUrl}/student`;
-  const pdfDownloadUrl = `${appUrl}/api/passes/${createdPass.id}/download`;
-
-  if (registration.event.emailEnabled) {
-    await sendEmailNotification({
-      registrationId: registration.id,
-      toEmail: registration.student.email,
-      eventType: "PASS_GENERATED",
-      subject: `Your Event Pass is Ready (${createdPass.passCode}) — ${registration.event.name}`,
-      text: `Hi ${registration.student.fullName}, your pass (${createdPass.passCode}) is ready. View your digital pass at ${passPageUrl} or download PDF at ${pdfDownloadUrl}.`,
-      html: `<p>Hi <strong>${registration.student.fullName}</strong>,</p><p>Your payment is verified and your official pass <strong>${createdPass.passCode}</strong> for <strong>${registration.event.name}</strong> is ready.</p><p><a href="${passPageUrl}">Open Digital Pass</a> | <a href="${pdfDownloadUrl}">Download Printable PDF</a></p>`,
+    await recordAuditLog({
+      actorRole: params.actorRole ?? "SYSTEM",
+      actorId: params.actorId ?? null,
+      actorEmail: params.actorEmail ?? null,
+      action: params.regenerate ? "PASS_REGENERATED" : "PASS_GENERATED",
+      entityType: "Pass",
+      entityId: createdPass.id,
+      details: {
+        passCode: createdPass.passCode,
+        registrationId: registration.id,
+        registrationCode: registration.registrationCode,
+        version: nextVersion,
+      },
     });
-  }
 
-  await sendWhatsAppNotification({
-    registrationId: registration.id,
-    toPhone: registration.student.mobileNumber,
-    eventType: "PASS_GENERATED",
-    message: `Hi ${registration.student.fullName}, your ${registration.event.name} pass (${createdPass.passCode}) is ready! View & download: ${passPageUrl}`,
-    eventWhatsAppEnabled: registration.event.whatsappEnabled,
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(/\/+$/, "");
+    const passPageUrl = `${appUrl}/student`;
+    const pdfDownloadUrl = `${appUrl}/api/passes/${createdPass.id}/download`;
+
+    if (registration.event.emailEnabled) {
+      await sendEmailNotification({
+        registrationId: registration.id,
+        toEmail: registration.student.email,
+        eventType: "PASS_GENERATED",
+        subject: `Your Event Pass is Ready (${createdPass.passCode}) — ${registration.event.name}`,
+        text: `Hi ${registration.student.fullName}, your pass (${createdPass.passCode}) is ready. View your digital pass at ${passPageUrl} or download PDF at ${pdfDownloadUrl}.`,
+        html: `<p>Hi <strong>${registration.student.fullName}</strong>,</p><p>Your payment is verified and your official pass <strong>${createdPass.passCode}</strong> for <strong>${registration.event.name}</strong> is ready.</p><p><a href="${passPageUrl}">Open Digital Pass</a> | <a href="${pdfDownloadUrl}">Download Printable PDF</a></p>`,
+      });
+    }
+
+    await sendWhatsAppNotification({
+      registrationId: registration.id,
+      toPhone: registration.student.mobileNumber,
+      eventType: "PASS_GENERATED",
+      message: `Hi ${registration.student.fullName}, your ${registration.event.name} pass (${createdPass.passCode}) is ready! View & download: ${passPageUrl}`,
+      eventWhatsAppEnabled: registration.event.whatsappEnabled,
+    });
   });
 
   return createdPass;
